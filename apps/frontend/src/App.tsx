@@ -19,6 +19,7 @@ import { ConfiguracoesScreen } from './screens/ConfiguracoesScreen'
 import { DisciplinasScreen } from './screens/DisciplinasScreen'
 import { LojaRecompensas } from './pages/Recompensas/LojaRecompensas'
 import { MeusResgates } from './pages/Recompensas/MeusResgates'
+import { DonationScreen } from './screens/DonationScreen'
 
 
 // Identidade de teste do chat (6=a): usuários fixos para simular as duas pontas
@@ -50,6 +51,14 @@ type Screen =
   | 'disciplinas'
   | 'recompensas'
   | 'meus-resgates'
+  | 'doacao'
+
+const MATERIAS_POR_AREA: Record<string, string[]> = {
+  Linguagens: ['Língua Portuguesa', 'Literatura', 'Inglês', 'Espanhol', 'Artes', 'Educação Física'],
+  'Ciências Humanas': ['História', 'Geografia', 'Filosofia', 'Sociologia'],
+  Matemática: ['Matemática'],
+  'Ciências da Natureza': ['Biologia', 'Química', 'Física'],
+}
 
 function telaInicial(): Screen {
   if (typeof window !== 'undefined' && window.location.pathname === '/verificar-email') {
@@ -70,8 +79,26 @@ function App() {
   const [postSelecionado, setPostSelecionado] = useState<string | null>(null)
   const [attemptAtivo, setAttemptAtivo] = useState<string | null>(null)
   const [chatUserId, setChatUserId] = useState<string>(CHAT_TEST_USERS[0].id)
+  const [geradorAutomatico, setGeradorAutomatico] = useState(false)
+  const [materiasGerador, setMateriasGerador] = useState<string[] | undefined>()
+  const [voltarGeradorPara, setVoltarGeradorPara] = useState<Screen>('comunidade')
 
   const estaLogado = usuario !== null
+
+  function abrirGeradorSimulado(
+    automatico: boolean,
+    subjects?: string[],
+    voltarPara: Screen = 'comunidade',
+  ) {
+    setGeradorAutomatico(automatico)
+    setMateriasGerador(subjects)
+    setVoltarGeradorPara(voltarPara)
+    setScreen('gerar-simulado')
+  }
+
+  function estudarArea(area: string) {
+    abrirGeradorSimulado(true, MATERIAS_POR_AREA[area], 'dashboard')
+  }
 
   function logout() {
     localStorage.removeItem('usuarioLogado')
@@ -87,17 +114,20 @@ function App() {
   }
 
   function navegarMenu(destino: string) {
-  const rotas: Record<string, Screen> = {
-    inicio: 'dashboard',
-    disciplinas: 'disciplinas',
-    simulados: 'gerar-simulado',
-    comunidade: 'comunidade',
-    chat: 'chat',
-    recompensas: 'recompensas',
+    if (destino === 'simulados') {
+      abrirGeradorSimulado(false)
+      return
+    }
+    const rotas: Record<string, Screen> = {
+      inicio: 'dashboard',
+      disciplinas: 'disciplinas',
+      comunidade: 'comunidade',
+      chat: 'chat',
+      recompensas: 'recompensas',
+    }
+    const proxima = rotas[destino]
+    if (proxima) setScreen(proxima)
   }
-  const proxima = rotas[destino]
-  if (proxima) setScreen(proxima)
-}
 
   if (screen === 'verificar-email') {
     return (
@@ -127,6 +157,14 @@ function App() {
     )
   }
   if (screen === 'redefinir') return <RedefinirScreen onBack={() => setScreen('login')} />
+  if (screen === 'doacao') {
+    return (
+      <DonationScreen
+        onBack={() => setScreen('home')}
+        onCheckout={(url) => window.location.assign(url)}
+      />
+    )
+  }
 
   // --- Area logada: Comunidade / Chat / Detalhe do post ---
   if (screen === 'comunidade') {
@@ -139,7 +177,7 @@ function App() {
         onInicio={() => setScreen('dashboard')}
         onDisciplinas={() => setScreen('disciplinas')}
         onChat={() => setScreen('chat')}
-        onSimulados={() => setScreen('gerar-simulado')}
+        onSimulados={() => abrirGeradorSimulado(false)}
         onRecompensas={() => setScreen('recompensas')}
         onMeusResgates={() => setScreen('meus-resgates')}
         onViewPost={(postId: string) => { setPostSelecionado(postId); setScreen('post-detalhe') }}
@@ -171,7 +209,7 @@ function App() {
         onBack={() => setScreen('comunidade')}
         onInicio={() => setScreen('dashboard')}
         onDisciplinas={() => setScreen('disciplinas')}
-        onSimulados={() => setScreen('gerar-simulado')}
+        onSimulados={() => abrirGeradorSimulado(false)}
         onComunidade={() => setScreen('comunidade')}
         onChat={() => setScreen('chat')}
         onRecompensas={() => setScreen('recompensas')}
@@ -211,7 +249,7 @@ if (screen === 'disciplinas') {
         onMeusResgates={() => setScreen('meus-resgates')}
         onInicio={() => setScreen('dashboard')}
         onDisciplinas={() => setScreen('disciplinas')}
-        onSimulados={() => setScreen('gerar-simulado')}
+        onSimulados={() => abrirGeradorSimulado(false)}
         onComunidade={() => setScreen('comunidade')}
         onChat={() => setScreen('chat')}
         onPerfil={menuProps.onPerfil}
@@ -229,7 +267,7 @@ if (screen === 'disciplinas') {
         onVoltar={() => setScreen('recompensas')}
         onInicio={() => setScreen('dashboard')}
         onDisciplinas={() => setScreen('disciplinas')}
-        onSimulados={() => setScreen('gerar-simulado')}
+        onSimulados={() => abrirGeradorSimulado(false)}
         onComunidade={() => setScreen('comunidade')}
         onChat={() => setScreen('chat')}
         onPerfil={menuProps.onPerfil}
@@ -245,7 +283,7 @@ if (screen === 'disciplinas') {
         onBack={() => setScreen('comunidade')}
         onVerEstatisticas={() => setScreen('desempenho')}
         userName={usuario?.full_name}
-        onSimulados={() => setScreen('gerar-simulado')}
+        onSimulados={() => abrirGeradorSimulado(false, undefined, 'dashboard')}
         onComunidade={() => setScreen('comunidade')}
         onChat={() => setScreen('chat')}
         onDisciplinas={() => setScreen('disciplinas')}
@@ -255,6 +293,8 @@ if (screen === 'disciplinas') {
         onConfiguracoes={menuProps.onConfiguracoes}
         onLogout={menuProps.onLogout}
         onNavigate={navegarMenu}
+        onEstudar={estudarArea}
+        onMontarSimulado={() => abrirGeradorSimulado(true, undefined, 'dashboard')}
       />
     )
   }
@@ -265,7 +305,9 @@ if (screen === 'disciplinas') {
     return (
       <GerarSimulado
         userId={usuario.id}
-        onBack={() => setScreen('comunidade')}
+        automatico={geradorAutomatico}
+        subjects={materiasGerador}
+        onBack={() => setScreen(voltarGeradorPara)}
         onIniciar={(attemptId) => { setAttemptAtivo(attemptId); setScreen('fazer-simulado') }}
       />
     )
@@ -317,6 +359,7 @@ if (screen === 'disciplinas') {
     <HomeScreen
       onCadastro={() => setScreen('cadastro')}
       onLogin={() => setScreen('login')}
+      onDoar={() => setScreen('doacao')}
     />
   )
 }

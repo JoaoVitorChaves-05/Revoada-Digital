@@ -204,12 +204,15 @@ enum PaymentStatus {
 
 model Payment {
   id                 String        @id @default(uuid())
-  externalId         String        @unique
+  externalId         String?       @unique
+  preferenceId       String?       @unique
   status             PaymentStatus @default(PENDING)
   providerStatus     String?
   amount             Decimal?      @db.Decimal(12, 2)
   currency           String        @default("BRL")
   externalReference  String?
+  donorName          String?
+  donorEmail         String?
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
   events             PaymentEvent[]

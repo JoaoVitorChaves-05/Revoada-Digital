@@ -175,6 +175,94 @@ describe('DashboardPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('exibe estatísticas reais por área no bloco de disciplinas', async () => {
+    const fetchMock = criarFetchMock(async (input?: RequestInfo | URL) => {
+      if (String(input).includes('/desempenho-areas')) {
+        return respostaFalsa({
+          ok: true,
+          json: async () => ({
+            areas: [
+              {
+                area: 'Matemática',
+                questoesResolvidas: 5,
+                taxaAcerto: 80,
+                porDificuldade: [],
+              },
+            ],
+          }),
+        });
+      }
+      return respostaFalsa({ ok: true, json: async () => [criarAttempt()] });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<DashboardPage onBack={vi.fn()} onVerEstatisticas={vi.fn()} />);
+
+    expect(await screen.findByText('5 questões resolvidas')).toBeInTheDocument();
+    expect(screen.getByText('80% de acerto')).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).includes('/desempenho-areas'),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('encaminha os botões de estudar e montar simulado aos callbacks', async () => {
+    const fetchMock = criarFetchMock(async (input?: RequestInfo | URL) => {
+      if (String(input).includes('/desempenho-areas')) {
+        return respostaFalsa({
+          ok: true,
+          json: async () => ({
+            areas: [
+              {
+                area: 'Matemática',
+                questoesResolvidas: 5,
+                taxaAcerto: 80,
+                porDificuldade: [],
+              },
+            ],
+          }),
+        });
+      }
+      return respostaFalsa({ ok: true, json: async () => [criarAttempt()] });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onEstudar = vi.fn();
+    const onMontarSimulado = vi.fn();
+
+    render(
+      <DashboardPage
+        onBack={vi.fn()}
+        onVerEstatisticas={vi.fn()}
+        onEstudar={onEstudar}
+        onMontarSimulado={onMontarSimulado}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Estudar Matemática' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Montar meu simulado' }));
+
+    expect(onEstudar).toHaveBeenCalledWith('Matemática');
+    expect(onMontarSimulado).toHaveBeenCalledTimes(1);
+  });
+
+  it('exibe o tempo total das tentativas submetidas', async () => {
+    const attempt = criarAttempt({
+      startedAt: '2026-11-25T10:00:00.000Z',
+      submittedAt: '2026-11-25T10:30:45.000Z',
+    });
+    const fetchMock = criarFetchMock(async () =>
+      respostaFalsa({ ok: true, json: async () => [attempt] }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<DashboardPage onBack={vi.fn()} onVerEstatisticas={vi.fn()} />);
+
+    const titulo = await screen.findByRole('heading', { name: 'Tempo de estudo' });
+    const card = titulo.closest('.card-metrica') as HTMLElement;
+    expect(within(card).getByText('30 min')).toBeInTheDocument();
+  });
+
   it('aciona onVerEstatisticas ao clicar em "Ver estatísticas" (R12.4)', async () => {
     const fetchMock = criarFetchMock(async () =>
       respostaFalsa({ ok: true, json: async () => [criarAttempt()] }),

@@ -1,6 +1,7 @@
-import { createHmac, timingSafeEqual } from 'crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { PaymentStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
+import type { DonationInput } from '../schemas/donation.schema';
 
 type MercadoPagoWebhook = {
 	action?: string;
@@ -16,6 +17,12 @@ type MercadoPagoPayment = {
 	transaction_amount?: number;
 	currency_id?: string;
 	external_reference?: string;
+};
+
+type MercadoPagoPreference = {
+	id?: string;
+	init_point?: string;
+	sandbox_init_point?: string;
 };
 
 function parseHeader(header: string | undefined, name: 'ts' | 'v1') {
@@ -63,7 +70,105 @@ function mapStatus(status?: string): PaymentStatus {
 	}
 }
 
+function isMercadoPagoCheckoutUrl(value: string) {
+	try {
+		const url = new URL(value);
+		return (
+			url.protocol === 'https:' &&
+			['mercadopago.com', 'mercadopago.com.br'].some(
+				(domain) => url.hostname === domain || url.hostname.endsWith(`.${domain}`),
+			)
+		);
+	} catch {
+		return false;
+	}
+}
+
 export class PaymentService {
+	async createDonation(input: DonationInput) {
+		const accessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN;
+		if (!accessToken) throw new Error('MERCADO_PAGO_ACCESS_TOKEN não configurado');
+
+		const externalReference = randomUUID();
+		const donation = await prisma.payment.create({
+			data: {
+				externalId: null,
+				status: PaymentStatus.PENDING,
+				amount: input.amount,
+				currency: 'BRL',
+				externalReference,
+				donorName: input.donorName,
+				donorEmail: input.donorEmail,
+			},
+		});
+
+		try {
+			const frontendUrl = (
+				process.env.FRONTEND_URL ?? 'http://localhost:5173'
+			).replace(/\/+$/, '');
+			const notificationUrl = process.env.MERCADO_PAGO_WEBHOOK_URL?.trim();
+			const response = await fetch(
+				'https://api.mercadopago.com/checkout/preferences',
+				{
+					method: 'POST',
+					headers: {
+						Authorization: `Bearer ${accessToken}`,
+						'Content-Type': 'application/json',
+					},
+					body: JSON.stringify({
+						items: [{
+							id: donation.id,
+							title: 'Doação para Revoada Digital',
+							quantity: 1,
+							unit_price: input.amount,
+							currency_id: 'BRL',
+						}],
+						payer: {
+							name: input.donorName,
+							email: input.donorEmail,
+						},
+						external_reference: externalReference,
+						back_urls: {
+							success: frontendUrl,
+							pending: frontendUrl,
+							failure: frontendUrl,
+						},
+						auto_return: 'approved',
+						...(notificationUrl ? { notification_url: notificationUrl } : {}),
+					}),
+				},
+			);
+			if (!response.ok) {
+				throw new Error(`Mercado Pago retornou ${response.status}`);
+			}
+
+			const preference = await response.json() as MercadoPagoPreference;
+			const checkoutUrl = preference.init_point ?? preference.sandbox_init_point;
+			if (
+				!preference.id ||
+				!checkoutUrl ||
+				!isMercadoPagoCheckoutUrl(checkoutUrl)
+			) {
+				throw new Error('Resposta inválida do Mercado Pago');
+			}
+
+			await prisma.payment.update({
+				where: { id: donation.id },
+				data: { preferenceId: preference.id },
+			});
+			return { checkoutUrl };
+		} catch (error) {
+			await prisma.payment.update({
+				where: { id: donation.id },
+				data: {
+					status: PaymentStatus.FAILED,
+					providerStatus: 'preference_creation_failed',
+				},
+			});
+			throw error;
+		}
+	}
+
 	async processMercadoPagoWebhook(
 		body: MercadoPagoWebhook,
 		requestId?: string,
@@ -99,25 +204,33 @@ export class PaymentService {
 
 		const payment = await response.json() as MercadoPagoPayment;
 		const status = mapStatus(payment.status);
+		const paymentData = {
+			externalId: dataId,
+			status,
+			providerStatus: payment.status,
+			amount: payment.transaction_amount,
+			currency: payment.currency_id ?? 'BRL',
+			externalReference: payment.external_reference,
+		};
+		const pendingDonation = payment.external_reference
+			? await prisma.payment.findFirst({
+				where: {
+					externalReference: payment.external_reference,
+					externalId: null,
+				},
+			})
+			: null;
 
-		const savedPayment = await prisma.payment.upsert({
-			where: { externalId: dataId },
-			create: {
-				externalId: dataId,
-				status,
-				providerStatus: payment.status,
-				amount: payment.transaction_amount,
-				currency: payment.currency_id ?? 'BRL',
-				externalReference: payment.external_reference,
-			},
-			update: {
-				status,
-				providerStatus: payment.status,
-				amount: payment.transaction_amount,
-				currency: payment.currency_id ?? 'BRL',
-				externalReference: payment.external_reference,
-			},
-		});
+		const savedPayment = pendingDonation
+			? await prisma.payment.update({
+				where: { id: pendingDonation.id },
+				data: paymentData,
+			})
+			: await prisma.payment.upsert({
+				where: { externalId: dataId },
+				create: paymentData,
+				update: paymentData,
+			});
 
 		await prisma.paymentEvent.create({
 			data: {

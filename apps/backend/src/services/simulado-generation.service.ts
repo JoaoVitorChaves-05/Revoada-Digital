@@ -1,7 +1,7 @@
 import { SimuladoGenerationRepository } from '../repositories/simulado-generation.repository';
 import { GenerateSimuladoInput } from '../schemas/simulado-generate.schema';
 
-const QUESTIONS_PER_SIMULADO = 8;
+const DEFAULT_QUESTION_COUNT = 8;
 
 export class SimuladoGenerationService {
     constructor(
@@ -9,17 +9,46 @@ export class SimuladoGenerationService {
     ) { }
 
     async generate(data: GenerateSimuladoInput) {
-        const questionIds = await this.generationRepository.findRandomQuestionIds(
-            data.subject,
-            data.concept,
-            QUESTIONS_PER_SIMULADO,
+        const questionCount = data.questionCount ?? DEFAULT_QUESTION_COUNT;
+        let questionIds = await this.generationRepository.findRandomQuestionIds(
+            data,
+            questionCount,
         );
+        let usedCrossSubjectFallback = false;
+        let usedAllConceptsFallback = false;
 
-        if (questionIds.length < QUESTIONS_PER_SIMULADO) {
+        if (
+            questionIds.length < questionCount &&
+            (data.subject !== undefined || data.subjects !== undefined)
+        ) {
+            questionIds =
+                await this.generationRepository.findRandomQuestionIdsAcrossSubjects(
+                    data.concept,
+                    questionCount,
+                );
+            usedCrossSubjectFallback = true;
+        }
+
+        if (questionIds.length < questionCount && data.concept) {
+            questionIds =
+                await this.generationRepository.findRandomQuestionIdsAcrossSubjects(
+                    undefined,
+                    questionCount,
+                );
+            usedAllConceptsFallback = true;
+        }
+
+        if (questionIds.length < questionCount) {
             throw new Error('Questões insuficientes para gerar o simulado');
         }
 
-        const name = `${data.subject} - ${data.concept}`;
+        const materia = usedCrossSubjectFallback
+            ? 'Simulado interdisciplinar'
+            : data.subject ?? data.subjects?.join(', ') ?? 'Todas as áreas';
+        const conceito = usedAllConceptsFallback ? undefined : data.concept;
+        const name = conceito
+            ? `${materia} - ${conceito}`
+            : `${materia} - ${questionCount} questões`;
         return this.generationRepository.createWithQuestions(
             data.studentId,
             name,

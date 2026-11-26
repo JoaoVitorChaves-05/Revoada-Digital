@@ -48,6 +48,13 @@ export interface HistoricoItem {
   mockExam: { id: string; name: string };
 }
 
+export interface GerarSimuladoOptions {
+  subject?: string;
+  subjects?: string[];
+  concept?: string;
+  questionCount: number;
+}
+
 class SimuladoService {
   // Descobre o studentId (StudentProfile) a partir do userId logado.
   async getStudentId(userId: string): Promise<string | null> {
@@ -72,9 +79,9 @@ class SimuladoService {
     return Array.from(new Set(conceitos)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }
 
-  // Gera um simulado por materia + conceito (backend gera 8 questoes).
-  async gerar(studentId: string, subject: string, concept: string) {
-    const resp = await api.post('/simulados/generate', { studentId, subject, concept });
+  // Gera um simulado personalizado, por área ou com questões aleatórias.
+  async gerar(studentId: string, options: GerarSimuladoOptions) {
+    const resp = await api.post('/simulados/generate', { studentId, ...options });
     return resp.data as { id: string };
   }
 

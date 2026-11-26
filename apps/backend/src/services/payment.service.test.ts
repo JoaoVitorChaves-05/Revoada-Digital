@@ -10,6 +10,9 @@ vi.mock('../lib/prisma', () => ({
 			create: vi.fn(),
 		},
 		payment: {
+			create: vi.fn(),
+			findFirst: vi.fn(),
+			update: vi.fn(),
 			upsert: vi.fn(),
 		},
 	},
@@ -30,6 +33,7 @@ describe('PaymentService - Mercado Pago webhook', () => {
 
 	it('consulta e confirma um pagamento aprovado', async () => {
 		vi.mocked(prisma.paymentEvent.findUnique).mockResolvedValue(null);
+		vi.mocked(prisma.payment.findFirst).mockResolvedValue(null);
 		vi.mocked(prisma.payment.upsert).mockResolvedValue({
 			id: 'payment-db-1',
 		} as never);
@@ -63,6 +67,91 @@ describe('PaymentService - Mercado Pago webhook', () => {
 				externalReference: 'redemption-1',
 			}),
 		}));
+	});
+
+	it('registra os dados do doador e cria um checkout hospedado', async () => {
+		vi.mocked(prisma.payment.create).mockResolvedValue({
+			id: 'donation-1',
+		} as never);
+		vi.mocked(prisma.payment.update).mockResolvedValue({
+			id: 'donation-1',
+		} as never);
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			status: 201,
+			json: async () => ({
+				id: 'preference-1',
+				init_point: 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=preference-1',
+			}),
+		});
+		vi.stubGlobal('fetch', fetchMock);
+
+		const result = await new PaymentService().createDonation({
+			donorName: 'Ana Teste',
+			donorEmail: 'ana@example.com',
+			amount: 25.5,
+		});
+
+		expect(result.checkoutUrl).toContain('mercadopago.com.br');
+		expect(prisma.payment.create).toHaveBeenCalledWith({
+			data: expect.objectContaining({
+				externalId: null,
+				status: 'PENDING',
+				amount: 25.5,
+				currency: 'BRL',
+				donorName: 'Ana Teste',
+				donorEmail: 'ana@example.com',
+			}),
+		});
+		const preferenceRequest = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+		expect(preferenceRequest).toEqual(expect.objectContaining({
+			items: [expect.objectContaining({ unit_price: 25.5, currency_id: 'BRL' })],
+			payer: { name: 'Ana Teste', email: 'ana@example.com' },
+		}));
+		expect(prisma.payment.update).toHaveBeenCalledWith({
+			where: { id: 'donation-1' },
+			data: { preferenceId: 'preference-1' },
+		});
+	});
+
+	it('vincula o webhook à doação que já foi registrada', async () => {
+		vi.mocked(prisma.paymentEvent.findUnique).mockResolvedValue(null);
+		vi.mocked(prisma.payment.findFirst).mockResolvedValue({
+			id: 'donation-1',
+		} as never);
+		vi.mocked(prisma.payment.update).mockResolvedValue({
+			id: 'donation-1',
+		} as never);
+		vi.mocked(prisma.paymentEvent.create).mockResolvedValue({ id: 'event-1' } as never);
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+			ok: true,
+			status: 200,
+			json: async () => ({
+				id: 'provider-payment-1',
+				status: 'approved',
+				transaction_amount: 25.5,
+				currency_id: 'BRL',
+				external_reference: 'donation-reference-1',
+			}),
+		}));
+
+		const timestamp = '1700000000';
+		const requestId = 'request-1';
+		await new PaymentService().processMercadoPagoWebhook(
+			{ action: 'payment.updated', data: { id: 'provider-payment-1' } },
+			requestId,
+			signature('provider-payment-1', requestId, timestamp),
+		);
+
+		expect(prisma.payment.update).toHaveBeenCalledWith({
+			where: { id: 'donation-1' },
+			data: expect.objectContaining({
+				externalId: 'provider-payment-1',
+				externalReference: 'donation-reference-1',
+				status: 'APPROVED',
+			}),
+		});
+		expect(prisma.payment.upsert).not.toHaveBeenCalled();
 	});
 
 	it('rejeita uma assinatura inválida', async () => {

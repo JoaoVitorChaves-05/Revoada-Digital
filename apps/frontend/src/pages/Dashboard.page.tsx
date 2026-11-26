@@ -6,8 +6,11 @@ import './Dashboard.css';
 import { theme } from '../utils/colors';
 import { sessao } from '../utils/sessao';
 import { buscarAttempts } from '../utils/attemptsClient';
+import { buscarDesempenhoAreas } from '../utils/desempenhoAreasClient';
 import { derivarMetricas } from '../utils/derivadorMetricas';
+import { formatarTempoTotalEstudo } from '../utils/tempoSimulado';
 import type { MetricasDashboard } from '../types/dashboard.types';
+import type { DesempenhoArea } from '../types/desempenhoAreas.types';
 import { Saudacao } from '../components/dashboard/Saudacao';
 import { CardMetrica } from '../components/dashboard/CardMetrica';
 import { GraficoFrequencia } from '../components/dashboard/GraficoFrequencia';
@@ -21,11 +24,10 @@ import { HeaderApp } from '../components/HeaderApp';
 
 /**
  * Dashboard do Aluno ("Início"), página rica com `fetch` espelhando o padrão de
- * `PainelDesempenho.page.tsx` (R3). A página é a única orquestradora: obtém o
- * `userId` pelo Serviço_Sessão, delega o fetch ao Cliente_Attempts (único ponto
- * de I/O, R18.1) e deriva as métricas com funções puras do Derivador_Metricas.
+ * `PainelDesempenho.page.tsx` (R3). A página orquestra as consultas do aluno
+ * e deriva métricas de tentativas com funções puras do Derivador_Metricas.
  * Ela escolhe entre os estados de UI carregamento/erro/vazio/sucesso (R3.2–R3.5)
- * e distribui as `MetricasDashboard` aos componentes de bloco de apresentação.
+ * e distribui as métricas e os dados por área aos blocos de apresentação.
  */
 
 export interface DashboardPageProps {
@@ -47,6 +49,10 @@ export interface DashboardPageProps {
   onLogout?: () => void;
   /** Navegação do bloco de disciplinas (clique no card). */
   onNavigate?: (destino: string) => void;
+  /** Gera um simulado filtrado pela área selecionada no bloco de disciplinas. */
+  onEstudar?: (area: string) => void;
+  /** Abre a geração automática sem filtros de área. */
+  onMontarSimulado?: () => void;
 }
 
 
@@ -106,8 +112,14 @@ export function DashboardPage({
   onConfiguracoes,
   onLogout,
   onNavigate,
+  onEstudar,
+  onMontarSimulado,
 }: DashboardPageProps) {
   const [metricas, setMetricas] = useState<MetricasDashboard | null>(null);
+  const [areas, setAreas] = useState<DesempenhoArea[] | null>(null);
+  const [areasLoading, setAreasLoading] = useState(true);
+  const [areasError, setAreasError] = useState(false);
+  const [areasReloadKey, setAreasReloadKey] = useState(0);
   const [totalTentativas, setTotalTentativas] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -156,6 +168,31 @@ export function DashboardPage({
   useEffect(() => {
     carregar();
   }, []);
+
+  useEffect(() => {
+    let ativo = true;
+    buscarDesempenhoAreas(sessao.getUserId(), sessao.getAuthToken())
+      .then((dados) => {
+        if (ativo) setAreas(dados);
+      })
+      .catch(() => {
+        if (ativo) setAreasError(true);
+      })
+      .finally(() => {
+        if (ativo) setAreasLoading(false);
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [areasReloadKey]);
+
+  function recarregarAreas() {
+    setAreas(null);
+    setAreasError(false);
+    setAreasLoading(true);
+    setAreasReloadKey((key) => key + 1);
+  }
 
   if (loading) {
     return (
@@ -212,9 +249,7 @@ export function DashboardPage({
           <CardMetrica titulo="Taxa de acerto" valor={valorTaxaAcerto} />
           <CardMetrica
             titulo="Tempo de estudo"
-            valor={
-              <Placeholder descricaoAcessivel="Tempo de estudo estará disponível em breve." />
-            }
+            valor={formatarTempoTotalEstudo(m.tempoTotalSimuladosSegundos)}
           />
           <CardMetrica
             titulo="Sequência atual"
@@ -239,9 +274,22 @@ export function DashboardPage({
 
       <div className="dashboard__blocos" style={{ ...colunasStyle, marginTop: '1.5rem' }}>
         <ContinueDeOndeParou />
-        <BlocoDesempenhoAreas onVerEstatisticas={onVerEstatisticas} />
-        <BlocoDisciplinas onVerDisciplinas={() => onNavigate?.('disciplinas')} />
-        <BlocoRadar />
+        <BlocoDesempenhoAreas
+          areas={areas}
+          loading={areasLoading}
+          error={areasError}
+          onRetry={recarregarAreas}
+          onVerEstatisticas={onVerEstatisticas}
+        />
+        <BlocoDisciplinas
+          areas={areas}
+          loading={areasLoading}
+          error={areasError}
+          onRetry={recarregarAreas}
+          onVerDisciplinas={() => onNavigate?.('disciplinas')}
+          onEstudar={onEstudar}
+        />
+        <BlocoRadar onMontarSimulado={onMontarSimulado} />
       </div>
 
       <RodapeInstitucional />
