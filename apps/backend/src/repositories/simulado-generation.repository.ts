@@ -1,5 +1,19 @@
 import { prisma } from '../lib/prisma';
 
+/**
+ * Janela de tentativas considerada ao buscar questões erradas do aluno.
+ * - LAST: apenas a tentativa submetida mais recente.
+ * - LAST_3: as três tentativas submetidas mais recentes.
+ * - ALL: todo o histórico de tentativas submetidas.
+ */
+export type MistakeSource = 'LAST' | 'LAST_3' | 'ALL';
+
+const MISTAKE_SOURCE_LIMIT: Record<MistakeSource, number | undefined> = {
+    LAST: 1,
+    LAST_3: 3,
+    ALL: undefined,
+};
+
 export class SimuladoGenerationRepository {
     //é query de questoes -> repo diferente só para n atrapalhar fluxo dev
     async findRandomQuestionIds(
@@ -17,6 +31,84 @@ export class SimuladoGenerationRepository {
         const ids = matches.map((q) => q.id);
         return this.shuffle(ids).slice(0, count);
         //retorna só id
+    }
+
+    /**
+     * Retorna os IDs das questões que o aluno errou ou deixou em branco,
+     * considerando a janela de tentativas pedida (source).
+     *
+     * Regras:
+     * - "errou" = AttemptAnswer.isCorrect === false.
+     * - "em branco" = AttemptAnswer.isCorrect === null (conta como ponto a revisar).
+     * - a mesma questão errada em tentativas diferentes é contada uma única vez (distinct).
+     * - subject é opcional: quando informado, filtra questões que contenham a disciplina.
+     *
+     * Observação: a janela recorta as tentativas MAIS RECENTES do aluno e,
+     * dentro delas, coleta as questões erradas/brancas.
+     */
+    async findWrongQuestionIds(
+        studentId: string,
+        source: MistakeSource,
+        subject?: string,
+    ): Promise<string[]> {
+        const limit = MISTAKE_SOURCE_LIMIT[source];
+
+        // 1. Seleciona as tentativas submetidas do aluno, da mais recente para a mais antiga.
+        const attempts = await prisma.attempt.findMany({
+            where: {
+                status: 'SUBMITTED',
+                mockExam: { studentId },
+            },
+            orderBy: { submittedAt: 'desc' },
+            ...(limit ? { take: limit } : {}),
+            select: { id: true },
+        });
+
+        if (attempts.length === 0) {
+            return [];
+        }
+
+        const attemptIds = attempts.map((attempt) => attempt.id);
+
+        // 2. Coleta as questões erradas/brancas dentro dessas tentativas, sem repetir questão.
+        const answers = await prisma.attemptAnswer.findMany({
+            where: {
+                attemptId: { in: attemptIds },
+                // errou (false) OU em branco (null)
+                OR: [{ isCorrect: false }, { isCorrect: null }],
+                ...(subject ? { question: { subject: { has: subject } } } : {}),
+            },
+            distinct: ['questionId'],
+            select: { questionId: true },
+        });
+
+        return answers.map((answer) => answer.questionId);
+    }
+
+    /**
+     * Retorna IDs de questões que NÃO estão na lista de exclusão, para completar
+     * ("mesclar") um simulado de questões erradas quando há poucas disponíveis.
+     * Respeita o filtro opcional de disciplina.
+     */
+    async findFillerQuestionIds(
+        excludeQuestionIds: string[],
+        count: number,
+        subject?: string,
+    ): Promise<string[]> {
+        if (count <= 0) {
+            return [];
+        }
+
+        const matches = await prisma.question.findMany({
+            where: {
+                id: { notIn: excludeQuestionIds },
+                ...(subject ? { subject: { has: subject } } : {}),
+            },
+            select: { id: true },
+        });
+
+        const ids = matches.map((question) => question.id);
+        return this.shuffle(ids).slice(0, count);
     }
 
     private shuffle(items: string[]): string[] {
