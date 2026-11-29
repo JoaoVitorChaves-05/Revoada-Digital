@@ -50,16 +50,14 @@ describe('generateSimuladoSchema', () => {
         expect(result.success).toBe(false);
     });
 
-    it('rejeita conceito sem matéria', () => {
+    it('aceita conteúdo e dificuldade como filtros livres', () => {
         const result = generateSimuladoSchema.safeParse({
             studentId: 'aluno-1',
             concept: 'Função Afim',
+            difficulty: 3,
         });
 
-        expect(result.success).toBe(false);
-        if (!result.success) {
-            expect(result.error.issues[0].path).toEqual(['subject']);
-        }
+        expect(result.success).toBe(true);
     });
 
     it('rejeita uma fonte de erros inválida', () => {

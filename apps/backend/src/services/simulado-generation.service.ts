@@ -1,6 +1,7 @@
 import {
     SimuladoGenerationRepository,
     type MistakeSource,
+    type QuestionFilters,
 } from '../repositories/simulado-generation.repository';
 import { GenerateSimuladoInput } from '../schemas/simulado-generate.schema';
 import { SimuladoError } from '../errors/simulado.error';
@@ -39,8 +40,7 @@ export class SimuladoGenerationService {
         }
 
         const questionIds = await this.generationRepository.findRandomQuestionIds(
-            data.subject,
-            data.concept,
+            this.buildFilters(data),
             QUESTIONS_PER_SIMULADO,
         );
 
@@ -65,11 +65,12 @@ export class SimuladoGenerationService {
     private async selectMistakeQuestions(data: GenerateSimuladoInput) {
         const source: MistakeSource = data.onlyMistakes!.source;
         const fillWithOthers = data.onlyMistakes!.fillWithOthers;
+        const filters = this.buildFilters(data);
 
         const mistakeIds = await this.generationRepository.findWrongQuestionIds(
             data.studentId,
             source,
-            data.subject,
+            filters,
         );
 
         if (mistakeIds.length === 0) {
@@ -95,7 +96,7 @@ export class SimuladoGenerationService {
             const fillers = await this.generationRepository.findFillerQuestionIds(
                 mistakeIds,
                 missing,
-                data.subject,
+                filters,
             );
             questionIds = [...mistakeIds, ...fillers];
         } else {
@@ -104,6 +105,14 @@ export class SimuladoGenerationService {
         }
 
         return { questionIds, name: this.buildMistakeName(data.subject) };
+    }
+
+    private buildFilters(data: GenerateSimuladoInput): QuestionFilters {
+        return {
+            subject: data.subject,
+            concept: data.concept,
+            difficulty: data.difficulty,
+        };
     }
 
     private buildMistakeName(subject?: string) {

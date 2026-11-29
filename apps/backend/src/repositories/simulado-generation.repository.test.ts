@@ -20,6 +20,44 @@ const attemptFindMany = prisma.attempt.findMany as unknown as ReturnType<typeof 
 const answerFindMany = prisma.attemptAnswer.findMany as unknown as ReturnType<typeof vi.fn>;
 const questionFindMany = prisma.question.findMany as unknown as ReturnType<typeof vi.fn>;
 
+describe('SimuladoGenerationRepository.findRandomQuestionIds', () => {
+    let repository: SimuladoGenerationRepository;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        repository = new SimuladoGenerationRepository();
+    });
+
+    it('aplica os filtros informados na busca de questões', async () => {
+        questionFindMany.mockResolvedValue([{ id: 'q1' }, { id: 'q2' }]);
+
+        await repository.findRandomQuestionIds(
+            { subject: 'Matemática', concept: 'Função Afim', difficulty: 4 },
+            8,
+        );
+
+        expect(questionFindMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: {
+                    subject: { has: 'Matemática' },
+                    concept: { has: 'Função Afim' },
+                    difficulty: 4,
+                },
+            }),
+        );
+    });
+
+    it('não impõe filtros quando nenhum é informado', async () => {
+        questionFindMany.mockResolvedValue([]);
+
+        await repository.findRandomQuestionIds({}, 8);
+
+        expect(questionFindMany).toHaveBeenCalledWith(
+            expect.objectContaining({ where: {} }),
+        );
+    });
+});
+
 describe('SimuladoGenerationRepository.findWrongQuestionIds', () => {
     let repository: SimuladoGenerationRepository;
 
@@ -108,7 +146,7 @@ describe('SimuladoGenerationRepository.findWrongQuestionIds', () => {
         attemptFindMany.mockResolvedValue([{ id: 'a1' }]);
         answerFindMany.mockResolvedValue([]);
 
-        await repository.findWrongQuestionIds('aluno-1', 'ALL', 'Matemática');
+        await repository.findWrongQuestionIds('aluno-1', 'ALL', { subject: 'Matemática' });
 
         expect(answerFindMany).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -119,7 +157,30 @@ describe('SimuladoGenerationRepository.findWrongQuestionIds', () => {
         );
     });
 
-    it('não filtra por disciplina quando subject não é informado', async () => {
+    it('combina disciplina, conteúdo e dificuldade quando todos são informados', async () => {
+        attemptFindMany.mockResolvedValue([{ id: 'a1' }]);
+        answerFindMany.mockResolvedValue([]);
+
+        await repository.findWrongQuestionIds('aluno-1', 'ALL', {
+            subject: 'Matemática',
+            concept: 'Função Afim',
+            difficulty: 3,
+        });
+
+        expect(answerFindMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({
+                    question: {
+                        subject: { has: 'Matemática' },
+                        concept: { has: 'Função Afim' },
+                        difficulty: 3,
+                    },
+                }),
+            }),
+        );
+    });
+
+    it('não aplica filtro de questão quando nenhum filtro é informado', async () => {
         attemptFindMany.mockResolvedValue([{ id: 'a1' }]);
         answerFindMany.mockResolvedValue([]);
 
@@ -145,16 +206,20 @@ describe('SimuladoGenerationRepository.findFillerQuestionIds', () => {
         expect(questionFindMany).not.toHaveBeenCalled();
     });
 
-    it('exclui as questões informadas e respeita o filtro de disciplina', async () => {
+    it('exclui as questões informadas e respeita os filtros', async () => {
         questionFindMany.mockResolvedValue([{ id: 'q10' }, { id: 'q11' }]);
 
-        await repository.findFillerQuestionIds(['q1', 'q2'], 5, 'História');
+        await repository.findFillerQuestionIds(['q1', 'q2'], 5, {
+            subject: 'História',
+            difficulty: 2,
+        });
 
         expect(questionFindMany).toHaveBeenCalledWith(
             expect.objectContaining({
                 where: {
                     id: { notIn: ['q1', 'q2'] },
                     subject: { has: 'História' },
+                    difficulty: 2,
                 },
             }),
         );

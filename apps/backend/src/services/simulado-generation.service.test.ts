@@ -43,8 +43,7 @@ describe('SimuladoGenerationService', () => {
 
             expect(result).toEqual(createdSimulado);
             expect(repository.findRandomQuestionIds).toHaveBeenCalledWith(
-                'Matemática',
-                'Função Afim',
+                { subject: 'Matemática', concept: 'Função Afim', difficulty: undefined },
                 8,
             );
             expect(repository.createWithQuestions).toHaveBeenCalledWith(
@@ -92,7 +91,7 @@ describe('SimuladoGenerationService', () => {
             expect(repository.findWrongQuestionIds).toHaveBeenCalledWith(
                 'aluno-1',
                 'ALL',
-                undefined,
+                { subject: undefined, concept: undefined, difficulty: undefined },
             );
             // Usa só as 8 mais recentes, descarta o excedente.
             expect(repository.createWithQuestions).toHaveBeenCalledWith(
@@ -142,7 +141,7 @@ describe('SimuladoGenerationService', () => {
             expect(repository.findFillerQuestionIds).toHaveBeenCalledWith(
                 ['q1', 'q2', 'q3'],
                 5,
-                undefined,
+                { subject: undefined, concept: undefined, difficulty: undefined },
             );
             expect(repository.createWithQuestions).toHaveBeenCalledWith(
                 'aluno-1',
@@ -164,12 +163,31 @@ describe('SimuladoGenerationService', () => {
             expect(repository.findWrongQuestionIds).toHaveBeenCalledWith(
                 'aluno-1',
                 'LAST_3',
-                'História',
+                { subject: 'História', concept: undefined, difficulty: undefined },
             );
             expect(repository.createWithQuestions).toHaveBeenCalledWith(
                 'aluno-1',
                 'Revisão de erros - História',
                 eightIds,
+            );
+        });
+
+        it('repassa disciplina, conteúdo e dificuldade combinados na busca de erradas', async () => {
+            repository.findWrongQuestionIds.mockResolvedValue(eightIds);
+            repository.createWithQuestions.mockResolvedValue({ id: 's1' });
+
+            await service.generate({
+                studentId: 'aluno-1',
+                subject: 'Matemática',
+                concept: 'Função Afim',
+                difficulty: 5,
+                onlyMistakes: { source: 'ALL', fillWithOthers: false },
+            });
+
+            expect(repository.findWrongQuestionIds).toHaveBeenCalledWith(
+                'aluno-1',
+                'ALL',
+                { subject: 'Matemática', concept: 'Função Afim', difficulty: 5 },
             );
         });
     });

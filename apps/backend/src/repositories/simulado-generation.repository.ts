@@ -14,23 +14,55 @@ const MISTAKE_SOURCE_LIMIT: Record<MistakeSource, number | undefined> = {
     ALL: undefined,
 };
 
+/**
+ * Filtros opcionais de questão. Todos são livres e combináveis:
+ * cada um presente adiciona uma condição "E" à busca.
+ * - subject/concept são arrays (String[]) na Question: usa 'has'.
+ * - difficulty é um Int: compara por igualdade.
+ */
+export interface QuestionFilters {
+    subject?: string;
+    concept?: string;
+    difficulty?: number;
+}
+
+/**
+ * Monta a parte do `where` de Question correspondente aos filtros informados.
+ * Filtros ausentes simplesmente não entram na cláusula.
+ */
+function buildQuestionWhere(filters: QuestionFilters = {}) {
+    const where: {
+        subject?: { has: string };
+        concept?: { has: string };
+        difficulty?: number;
+    } = {};
+
+    if (filters.subject) {
+        where.subject = { has: filters.subject };
+    }
+    if (filters.concept) {
+        where.concept = { has: filters.concept };
+    }
+    if (filters.difficulty !== undefined) {
+        where.difficulty = filters.difficulty;
+    }
+
+    return where;
+}
+
 export class SimuladoGenerationRepository {
     //é query de questoes -> repo diferente só para n atrapalhar fluxo dev
     async findRandomQuestionIds(
-        subject: string,
-        concept: string,
+        filters: QuestionFilters,
         count: number,
     ): Promise<string[]> {
         const matches = await prisma.question.findMany({
-            // subject/concept sao arrays (String[]): usa 'has' para
-            // trazer questoes que CONTENHAM a materia e o conceito pedidos.
-            where: { subject: { has: subject }, concept: { has: concept } },
+            where: buildQuestionWhere(filters),
             select: { id: true },
-        }); //embaralha e pega 8
+        });
 
         const ids = matches.map((q) => q.id);
         return this.shuffle(ids).slice(0, count);
-        //retorna só id
     }
 
     /**
@@ -49,7 +81,7 @@ export class SimuladoGenerationRepository {
     async findWrongQuestionIds(
         studentId: string,
         source: MistakeSource,
-        subject?: string,
+        filters: QuestionFilters = {},
     ): Promise<string[]> {
         const limit = MISTAKE_SOURCE_LIMIT[source];
 
@@ -70,13 +102,16 @@ export class SimuladoGenerationRepository {
 
         const attemptIds = attempts.map((attempt) => attempt.id);
 
+        const questionWhere = buildQuestionWhere(filters);
+        const hasQuestionFilter = Object.keys(questionWhere).length > 0;
+
         // 2. Coleta as questões erradas/brancas dentro dessas tentativas, sem repetir questão.
         const answers = await prisma.attemptAnswer.findMany({
             where: {
                 attemptId: { in: attemptIds },
                 // errou (false) OU em branco (null)
                 OR: [{ isCorrect: false }, { isCorrect: null }],
-                ...(subject ? { question: { subject: { has: subject } } } : {}),
+                ...(hasQuestionFilter ? { question: questionWhere } : {}),
             },
             distinct: ['questionId'],
             select: { questionId: true },
@@ -93,7 +128,7 @@ export class SimuladoGenerationRepository {
     async findFillerQuestionIds(
         excludeQuestionIds: string[],
         count: number,
-        subject?: string,
+        filters: QuestionFilters = {},
     ): Promise<string[]> {
         if (count <= 0) {
             return [];
@@ -102,7 +137,7 @@ export class SimuladoGenerationRepository {
         const matches = await prisma.question.findMany({
             where: {
                 id: { notIn: excludeQuestionIds },
-                ...(subject ? { subject: { has: subject } } : {}),
+                ...buildQuestionWhere(filters),
             },
             select: { id: true },
         });
