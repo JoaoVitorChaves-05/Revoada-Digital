@@ -9,6 +9,13 @@ export class SimuladoGenerationService {
     ) { }
 
     async generate(data: GenerateSimuladoInput) {
+        // NOTA: o tratamento dos modos novos (apenas erradas, geral, dificuldade,
+        // mesclar) chega na próxima fatia. Por enquanto, o fluxo por tema exige
+        // subject e concept; sem eles, não há como montar o simulado atual.
+        if (!data.subject || !data.concept) {
+            throw new Error('Questões insuficientes para gerar o simulado');
+        }
+
         const questionIds = await this.generationRepository.findRandomQuestionIds(
             data.subject,
             data.concept,
