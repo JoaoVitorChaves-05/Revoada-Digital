@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
 import { sessao } from '../../utils/sessao';
 import { buscarAttempts } from '../../utils/attemptsClient';
+import { simuladoService } from '../../services/simulado.service';
 import type { Attempt } from '../../types/attempts.types';
 
 interface HistoryPageProps {
   onBack?: () => void;
   onContinue?: (attemptId: string) => void;
+  onVerGabarito?: (attemptId: string) => void;
 }
 
-export function HistoryPage({ onBack, onContinue }: HistoryPageProps) {
+export function HistoryPage({ onBack, onContinue, onVerGabarito }: HistoryPageProps) {
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
+  const [refazendoId, setRefazendoId] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchHistory() {
@@ -42,17 +45,53 @@ export function HistoryPage({ onBack, onContinue }: HistoryPageProps) {
     return attemptDate >= start && attemptDate <= end;
   });
 
+  async function refazerQuestoesErradas(attempt: Attempt) {
+    const questionIds = attempt.answers
+      .filter((answer) => answer.isCorrect === false && answer.selectedAlternativeId !== null)
+      .map((answer) => answer.questionId);
+
+    if (questionIds.length === 0) return;
+
+    setRefazendoId(attempt.id);
+    setError(null);
+    try {
+      const studentId = await simuladoService.getStudentId(sessao.getUserId());
+      if (!studentId) {
+        throw new Error('Não foi possível localizar o perfil de estudante.');
+      }
+
+      const simulado = await simuladoService.criarSimuladoComQuestoes(
+        studentId,
+        `Revisão de questões erradas - ${attempt.mockExam?.name ?? 'Simulado'}`,
+        questionIds,
+      );
+      const novaTentativa = await simuladoService.criarTentativa(simulado.id);
+      onContinue?.(novaTentativa.id);
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.error
+        || err?.message
+        || 'Não foi possível criar um simulado com as questões erradas.',
+      );
+    } finally {
+      setRefazendoId(null);
+    }
+  }
+
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#f9fafb', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: '32px' }}>
       <div style={{ width: '100%', maxWidth: '800px', padding: '0 32px', fontFamily: 'sans-serif' }}>
         {onBack && (
           <button onClick={onBack} className="btn-voltar-laranja" style={{ marginBottom: '24px' }}>
-            ← Voltar para Home
+            ← Voltar para o painel
           </button>
         )}
         <h1 style={{ fontSize: '24px', fontWeight: 'bold', marginBottom: '24px', color: '#1e3a8a' }}>
-          Histórico de Simulados
+          Histórico de questões
         </h1>
+        <p style={{ marginTop: '-16px', marginBottom: '24px', color: '#4b5563' }}>
+          Escolha um simulado concluído para revisar suas respostas e o gabarito.
+        </p>
         {inProgressAttempts.length > 0 && (
           <section aria-label="Simulados em andamento" style={{ marginBottom: '24px' }}>
             <h2 style={{ fontSize: '18px', color: '#1e3a8a', marginBottom: '12px' }}>
@@ -96,21 +135,49 @@ export function HistoryPage({ onBack, onContinue }: HistoryPageProps) {
           <p>Nenhum simulado encontrado para este período.</p>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {filteredAttempts.map((attempt) => (
-            <div key={attempt.id} style={{ padding: '16px', backgroundColor: '#ffffff', border: '1px solid #e5e7eb', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <p style={{ fontWeight: 'bold', margin: 0 }}>
-                  {attempt.mockExam?.name ?? 'Simulado'} — {attempt.submittedAt ? new Date(attempt.submittedAt).toLocaleDateString('pt-BR') : ''}
-                </p>
-                <p style={{ fontSize: '14px', color: '#4b5563', margin: '4px 0 0 0' }}>
-                  Acertos: {attempt.correctAnswers ?? 0} / {attempt.totalQuestions ?? 0} · +{attempt.earnedPoints ?? 0} pts
-                </p>
+          {filteredAttempts.map((attempt) => {
+            const possuiQuestoesErradas = attempt.answers.some(
+              (answer) => answer.isCorrect === false && answer.selectedAlternativeId !== null,
+            );
+            return (
+              <div key={attempt.id} style={{ padding: '16px', backgroundColor: '#ffffff', border: '1px solid #e5e7eb', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '16px' }}>
+                <div>
+                  <p style={{ fontWeight: 'bold', margin: 0 }}>
+                    {attempt.mockExam?.name ?? 'Simulado'} — {attempt.submittedAt ? new Date(attempt.submittedAt).toLocaleDateString('pt-BR') : ''}
+                  </p>
+                  <p style={{ fontSize: '14px', color: '#4b5563', margin: '4px 0 0 0' }}>
+                    Acertos: {attempt.correctAnswers ?? 0} / {attempt.totalQuestions ?? 0} · +{attempt.earnedPoints ?? 0} pts
+                  </p>
+                </div>
+                <div style={{ fontSize: '18px', fontWeight: 'bold', color: '#15803d' }}>
+                  Nota: {attempt.score ?? 0}
+                </div>
+                {onVerGabarito && (
+                  <button
+                    type="button"
+                    onClick={() => onVerGabarito(attempt.id)}
+                    className="btn-voltar-laranja"
+                  >
+                    Ver gabarito
+                  </button>
+                )}
+                {onContinue && (
+                  <button
+                    type="button"
+                    onClick={() => void refazerQuestoesErradas(attempt)}
+                    className="btn-voltar-laranja"
+                    disabled={refazendoId !== null || !possuiQuestoesErradas}
+                  >
+                    {refazendoId === attempt.id
+                      ? 'Criando simulado...'
+                      : possuiQuestoesErradas
+                        ? 'Refazer questões erradas'
+                        : 'Sem questões erradas'}
+                  </button>
+                )}
               </div>
-              <div style={{ fontSize: '18px', fontWeight: 'bold', color: '#15803d' }}>
-                Nota: {attempt.score ?? 0}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

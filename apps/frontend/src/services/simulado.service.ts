@@ -26,9 +26,15 @@ export interface AttemptApi {
   id: string;
   status: 'IN_PROGRESS' | 'SUBMITTED' | 'ABANDONED';
   startedAt: string;
+  submittedAt: string | null;
+  score: number | null;
+  correctAnswers: number | null;
+  totalQuestions: number | null;
+  earnedPoints: number | null;
   answers: Array<{
     questionId: string;
     selectedAlternativeId: string | null;
+    isCorrect: boolean | null;
   }>;
   mockExam: {
     id: string;
@@ -93,6 +99,11 @@ class SimuladoService {
   // Cria uma tentativa a partir do mockExamId.
   async criarTentativa(mockExamId: string) {
     const resp = await api.post('/attempts', { mockExamId });
+    return resp.data as { id: string };
+  }
+
+  async criarSimuladoComQuestoes(studentId: string, name: string, questionIds: string[]) {
+    const resp = await api.post('/simulados', { studentId, name, questionIds });
     return resp.data as { id: string };
   }
 

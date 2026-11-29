@@ -55,6 +55,8 @@ export interface DashboardPageProps {
   onEstudar?: (area: string) => void;
   /** Abre a geração automática sem filtros de área. */
   onMontarSimulado?: () => void;
+  onVerHistoricoQuestoes?: () => void;
+  onVerSimuladosEmAndamento?: () => void;
 }
 
 
@@ -118,6 +120,8 @@ export function DashboardPage({
   onNavigate,
   onEstudar,
   onMontarSimulado,
+  onVerHistoricoQuestoes,
+  onVerSimuladosEmAndamento,
 }: DashboardPageProps) {
   const [metricas, setMetricas] = useState<MetricasDashboard | null>(null);
   const [areas, setAreas] = useState<DesempenhoArea[] | null>(null);
@@ -293,7 +297,11 @@ export function DashboardPage({
           onVerDisciplinas={() => onNavigate?.('disciplinas')}
           onEstudar={onEstudar}
         />
-        <BlocoRadar onMontarSimulado={onMontarSimulado} />
+        <BlocoRadar
+          onMontarSimulado={onMontarSimulado}
+          onVerHistoricoQuestoes={onVerHistoricoQuestoes}
+          onVerSimuladosEmAndamento={onVerSimuladosEmAndamento}
+        />
       </div>
 
       <RodapeInstitucional />

@@ -81,14 +81,16 @@ function App() {
   const [chatUserId, setChatUserId] = useState<string>(CHAT_TEST_USERS[0].id)
   const [geradorAutomatico, setGeradorAutomatico] = useState(false)
   const [materiasGerador, setMateriasGerador] = useState<string[] | undefined>()
-  const [voltarGeradorPara, setVoltarGeradorPara] = useState<Screen>('comunidade')
+  const [voltarGeradorPara, setVoltarGeradorPara] = useState<Screen>('home')
+  const [voltarSimuladoPara, setVoltarSimuladoPara] = useState<Screen>('home')
+  const [voltarResultadoPara, setVoltarResultadoPara] = useState<Screen>('home')
 
   const estaLogado = usuario !== null
 
   function abrirGeradorSimulado(
     automatico: boolean,
     subjects?: string[],
-    voltarPara: Screen = 'comunidade',
+    voltarPara: Screen = 'home',
   ) {
     setGeradorAutomatico(automatico)
     setMateriasGerador(subjects)
@@ -115,7 +117,7 @@ function App() {
 
   function navegarMenu(destino: string) {
     if (destino === 'simulados') {
-      abrirGeradorSimulado(false)
+      abrirGeradorSimulado(false, undefined, screen)
       return
     }
     const rotas: Record<string, Screen> = {
@@ -177,7 +179,7 @@ function App() {
         onInicio={() => setScreen('dashboard')}
         onDisciplinas={() => setScreen('disciplinas')}
         onChat={() => setScreen('chat')}
-        onSimulados={() => abrirGeradorSimulado(false)}
+        onSimulados={() => abrirGeradorSimulado(false, undefined, 'comunidade')}
         onRecompensas={() => setScreen('recompensas')}
         onMeusResgates={() => setScreen('meus-resgates')}
         onViewPost={(postId: string) => { setPostSelecionado(postId); setScreen('post-detalhe') }}
@@ -209,7 +211,7 @@ function App() {
         onBack={() => setScreen('comunidade')}
         onInicio={() => setScreen('dashboard')}
         onDisciplinas={() => setScreen('disciplinas')}
-        onSimulados={() => abrirGeradorSimulado(false)}
+        onSimulados={() => abrirGeradorSimulado(false, undefined, 'post-detalhe')}
         onComunidade={() => setScreen('comunidade')}
         onChat={() => setScreen('chat')}
         onRecompensas={() => setScreen('recompensas')}
@@ -249,7 +251,7 @@ if (screen === 'disciplinas') {
         onMeusResgates={() => setScreen('meus-resgates')}
         onInicio={() => setScreen('dashboard')}
         onDisciplinas={() => setScreen('disciplinas')}
-        onSimulados={() => abrirGeradorSimulado(false)}
+        onSimulados={() => abrirGeradorSimulado(false, undefined, 'recompensas')}
         onComunidade={() => setScreen('comunidade')}
         onChat={() => setScreen('chat')}
         onPerfil={menuProps.onPerfil}
@@ -267,7 +269,7 @@ if (screen === 'disciplinas') {
         onVoltar={() => setScreen('recompensas')}
         onInicio={() => setScreen('dashboard')}
         onDisciplinas={() => setScreen('disciplinas')}
-        onSimulados={() => abrirGeradorSimulado(false)}
+        onSimulados={() => abrirGeradorSimulado(false, undefined, 'meus-resgates')}
         onComunidade={() => setScreen('comunidade')}
         onChat={() => setScreen('chat')}
         onPerfil={menuProps.onPerfil}
@@ -286,6 +288,7 @@ if (screen === 'disciplinas') {
         userId={usuario?.id}
         onContinueAttempt={(attemptId) => {
           setAttemptAtivo(attemptId)
+          setVoltarSimuladoPara('dashboard')
           setScreen('fazer-simulado')
         }}
         onSimulados={() => abrirGeradorSimulado(false, undefined, 'dashboard')}
@@ -300,6 +303,8 @@ if (screen === 'disciplinas') {
         onNavigate={navegarMenu}
         onEstudar={estudarArea}
         onMontarSimulado={() => abrirGeradorSimulado(true, undefined, 'dashboard')}
+        onVerHistoricoQuestoes={() => setScreen('historico')}
+        onVerSimuladosEmAndamento={() => setScreen('historico')}
       />
     )
   }
@@ -313,7 +318,11 @@ if (screen === 'disciplinas') {
         automatico={geradorAutomatico}
         subjects={materiasGerador}
         onBack={() => setScreen(voltarGeradorPara)}
-        onIniciar={(attemptId) => { setAttemptAtivo(attemptId); setScreen('fazer-simulado') }}
+        onIniciar={(attemptId) => {
+          setAttemptAtivo(attemptId)
+          setVoltarSimuladoPara('gerar-simulado')
+          setScreen('fazer-simulado')
+        }}
       />
     )
   }
@@ -322,8 +331,12 @@ if (screen === 'disciplinas') {
     return (
       <FazerSimulado
         attemptId={attemptAtivo}
-        onFinalizar={(attemptId) => { setAttemptAtivo(attemptId); setScreen('result') }}
-        onVoltar={() => setScreen('dashboard')}
+        onFinalizar={(attemptId) => {
+          setAttemptAtivo(attemptId)
+          setVoltarResultadoPara(voltarSimuladoPara)
+          setScreen('result')
+        }}
+        onVoltar={() => setScreen(voltarSimuladoPara)}
       />
     )
   }
@@ -337,7 +350,13 @@ if (screen === 'disciplinas') {
         onBack={() => setScreen('dashboard')}
         onContinue={(attemptId) => {
           setAttemptAtivo(attemptId)
+          setVoltarSimuladoPara('historico')
           setScreen('fazer-simulado')
+        }}
+        onVerGabarito={(attemptId) => {
+          setAttemptAtivo(attemptId)
+          setVoltarResultadoPara('historico')
+          setScreen('result')
         }}
       />
     )
@@ -355,14 +374,9 @@ if (screen === 'disciplinas') {
   if (screen === 'result' && attemptAtivo) {
     return (
       <div>
-        <button onClick={() => setScreen(estaLogado ? 'comunidade' : 'home')} style={{ margin: '10px' }}>
+        <button onClick={() => setScreen(voltarResultadoPara)} style={{ margin: '10px' }}>
           Voltar
         </button>
-        {estaLogado && (
-          <button onClick={() => setScreen('historico')} style={{ margin: '10px' }}>
-            Ver histórico de simulados
-          </button>
-        )}
         <ResultPage attemptId={attemptAtivo} />
       </div>
     )

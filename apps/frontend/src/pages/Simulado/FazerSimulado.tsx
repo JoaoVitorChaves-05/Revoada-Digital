@@ -1,6 +1,38 @@
 import { useState, useEffect } from 'react';
+import { isAxiosError } from 'axios';
 import './FazerSimulado.css';
 import { simuladoService, type AttemptApi } from '../../services/simulado.service';
+
+function mensagemErroSalvarResposta(error: unknown): string {
+  const fallback = 'Não foi possível salvar sua resposta.';
+  if (!isAxiosError<{ error?: unknown; details?: unknown }>(error)) return fallback;
+
+  if (error.response?.status === 404) {
+    return 'A API ainda não reconhece o salvamento de respostas. Reinicie ou atualize o backend.';
+  }
+
+  const details = error.response?.data?.details;
+  if (typeof details === 'string') return details;
+  if (Array.isArray(details)) {
+    const messages = details.flatMap((detail) => {
+      if (
+        typeof detail === 'object'
+        && detail !== null
+        && 'message' in detail
+        && typeof detail.message === 'string'
+      ) {
+        return [detail.message];
+      }
+      return [];
+    });
+    if (messages.length > 0) return messages.join(' ');
+  }
+
+  const apiError = error.response?.data?.error;
+  if (typeof apiError === 'string') return apiError;
+  if (!error.response) return 'Não foi possível conectar ao servidor para salvar sua resposta.';
+  return fallback;
+}
 
 type FazerSimuladoProps = {
   attemptId: string;
@@ -17,6 +49,7 @@ export function FazerSimulado({ attemptId, onFinalizar, onVoltar }: FazerSimulad
 
   const [indiceQuestaoAtual, setIndiceQuestaoAtual] = useState(0);
   const [respostas, setRespostas] = useState<Record<string, string>>({});
+  const [questoesPuladas, setQuestoesPuladas] = useState<Set<string>>(new Set());
   const [tempoSegundos, setTempoSegundos] = useState(0);
 
   // Carrega a tentativa (questoes reais) ao montar
@@ -94,25 +127,59 @@ export function FazerSimulado({ attemptId, onFinalizar, onVoltar }: FazerSimulad
   const atual = questoes[indiceQuestaoAtual].question;
   const isUltima = indiceQuestaoAtual === total - 1;
   const marcada = respostas[atual.id];
+  const respondidas = questoes.filter(({ question }) => respostas[question.id]).length;
+  const puladas = questoes.filter(
+    ({ question }) => !respostas[question.id] && questoesPuladas.has(question.id),
+  ).length;
+  const naoRespondidas = total - respondidas - puladas;
 
   const selecionar = async (alternativaId: string) => {
     setRespostas((atuais) => ({ ...atuais, [atual.id]: alternativaId }));
+    setQuestoesPuladas((atuais) => {
+      const atualizadas = new Set(atuais);
+      atualizadas.delete(atual.id);
+      return atualizadas;
+    });
     setSalvandoResposta(true);
     setErro(null);
     try {
       await simuladoService.salvarResposta(attemptId, atual.id, alternativaId);
-    } catch (err: any) {
-      setErro(err?.response?.data?.details || err?.response?.data?.error || 'Não foi possível salvar sua resposta.');
+    } catch (err: unknown) {
+      setErro(mensagemErroSalvarResposta(err));
     } finally {
       setSalvandoResposta(false);
     }
   };
+
+  function handlePular() {
+    setQuestoesPuladas((atuais) => new Set(atuais).add(atual.id));
+    if (!isUltima) {
+      setIndiceQuestaoAtual((indice) => indice + 1);
+      return;
+    }
+
+    const proximaPendente = questoes.findIndex(
+      ({ question }, indice) => (
+        indice !== indiceQuestaoAtual
+        && !respostas[question.id]
+        && !questoesPuladas.has(question.id)
+      ),
+    );
+    if (proximaPendente >= 0) setIndiceQuestaoAtual(proximaPendente);
+  }
 
   async function handleProxima() {
     if (!isUltima) {
       setIndiceQuestaoAtual((p) => p + 1);
       return;
     }
+    const semResposta = total - respondidas;
+    if (semResposta > 0 && !window.confirm(
+      `Ainda há ${semResposta} ${semResposta === 1 ? 'questão sem resposta' : 'questões sem resposta'}. Deseja finalizar mesmo assim?`,
+    )) {
+      return;
+    }
+
     // Finalizar: envia todas as respostas
     setEnviando(true);
     setErro(null);
@@ -177,11 +244,77 @@ export function FazerSimulado({ attemptId, onFinalizar, onVoltar }: FazerSimulad
           {erro && <p style={{ color: '#b91c1c', marginTop: 10 }}>{erro}</p>}
 
           <div className="acoes-container">
-            <button className="btn-proxima" onClick={handleProxima} disabled={!marcada || enviando || salvandoResposta}>
+            <button
+              type="button"
+              className="btn-pular"
+              onClick={handlePular}
+              disabled={enviando || salvandoResposta}
+            >
+              Pular questão
+            </button>
+            <button
+              type="button"
+              className="btn-proxima"
+              onClick={handleProxima}
+              disabled={(!marcada && !isUltima) || enviando || salvandoResposta}
+            >
               {enviando ? 'Enviando...' : isUltima ? 'Finalizar Simulado' : 'Próxima Questão'}
             </button>
           </div>
         </div>
+
+        <section className="questoes-simulado-card" aria-label="Acompanhamento de questões">
+          <div className="questoes-simulado-cabecalho">
+            <h2>Questões do simulado</h2>
+            <span>{total} questões</span>
+          </div>
+
+          <div className="questoes-contadores" aria-live="polite">
+            <span className="questoes-contador respondida">{respondidas} respondidas</span>
+            <span className="questoes-contador pulada">{puladas} puladas</span>
+            <span className="questoes-contador pendente">{naoRespondidas} não respondidas</span>
+          </div>
+
+          <div className="questoes-navegacao-grid">
+            {questoes.map(({ question }, indice) => {
+              const status = indice === indiceQuestaoAtual
+                ? 'atual'
+                : respostas[question.id]
+                  ? 'respondida'
+                  : questoesPuladas.has(question.id)
+                    ? 'pulada'
+                    : 'pendente';
+              const statusLabel = {
+                atual: 'Atual',
+                respondida: 'Respondida',
+                pulada: 'Pulada',
+                pendente: 'Não respondida',
+              }[status];
+
+              return (
+                <button
+                  key={question.id}
+                  type="button"
+                  className={`questao-numero ${status}`}
+                  onClick={() => setIndiceQuestaoAtual(indice)}
+                  disabled={enviando || salvandoResposta}
+                  aria-label={`Questão ${indice + 1}: ${statusLabel}`}
+                  aria-current={status === 'atual' ? 'step' : undefined}
+                >
+                  {indice + 1}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="questoes-legenda" aria-label="Legenda do acompanhamento">
+            <span><i className="respondida" />Respondida</span>
+            <span><i className="pulada" />Pulada</span>
+            <span><i className="pendente" />Não respondida</span>
+            <span><i className="atual" />Atual</span>
+          </div>
+          <p className="questoes-ajuda">Acompanhe seu andamento e identifique as questões que ficaram para depois.</p>
+        </section>
       </main>
     </div>
   );
