@@ -5,13 +5,15 @@ import { simuladoService, type AttemptApi } from '../../services/simulado.servic
 type FazerSimuladoProps = {
   attemptId: string;
   onFinalizar: (attemptId: string) => void;
+  onVoltar: () => void;
 };
 
-export function FazerSimulado({ attemptId, onFinalizar }: FazerSimuladoProps) {
+export function FazerSimulado({ attemptId, onFinalizar, onVoltar }: FazerSimuladoProps) {
   const [attempt, setAttempt] = useState<AttemptApi | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [salvandoResposta, setSalvandoResposta] = useState(false);
 
   const [indiceQuestaoAtual, setIndiceQuestaoAtual] = useState(0);
   const [respostas, setRespostas] = useState<Record<string, string>>({});
@@ -23,6 +25,20 @@ export function FazerSimulado({ attemptId, onFinalizar }: FazerSimuladoProps) {
       try {
         const dados = await simuladoService.getTentativa(attemptId);
         setAttempt(dados);
+        const respostasSalvas = dados.answers.reduce<Record<string, string>>((respostasAtuais, answer) => {
+          if (answer.selectedAlternativeId) {
+            respostasAtuais[answer.questionId] = answer.selectedAlternativeId;
+          }
+          return respostasAtuais;
+        }, {});
+        setRespostas(respostasSalvas);
+        const questoesOrdenadas = [...dados.mockExam.questions].sort((a, b) => a.position - b.position);
+        const primeiraPendente = questoesOrdenadas.findIndex(
+          (item) => !respostasSalvas[item.question.id],
+        );
+        setIndiceQuestaoAtual(
+          primeiraPendente >= 0 ? primeiraPendente : Math.max(questoesOrdenadas.length - 1, 0),
+        );
       } catch (err: any) {
         setErro(err?.response?.data?.error || 'Não foi possível carregar o simulado.');
       } finally {
@@ -38,16 +54,39 @@ export function FazerSimulado({ attemptId, onFinalizar }: FazerSimuladoProps) {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (!attempt) return;
+    const startedAt = Date.parse(attempt.startedAt);
+    if (!Number.isNaN(startedAt)) {
+      setTempoSegundos(Math.floor((Date.now() - startedAt) / 1000));
+    }
+  }, [attempt]);
+
   const formatarTempo = (segundos: number) => {
     const min = Math.floor(segundos / 60).toString().padStart(2, '0');
     const seg = (segundos % 60).toString().padStart(2, '0');
     return `${min}:${seg}`;
   };
 
-  if (carregando) return <div style={{ padding: 30 }}>Carregando simulado...</div>;
-  if (erro) return <div style={{ padding: 30, color: '#b91c1c' }}>Erro: {erro}</div>;
+  const botaoVoltar = (
+    <button
+      type="button"
+      className="btn-voltar-simulado"
+      onClick={onVoltar}
+      disabled={salvandoResposta || enviando}
+    >
+      {salvandoResposta ? 'Salvando...' : '← Voltar'}
+    </button>
+  );
+
+  if (carregando) {
+    return <div style={{ padding: 30 }}>{botaoVoltar}<p>Carregando simulado...</p></div>;
+  }
+  if (erro && !attempt) {
+    return <div style={{ padding: 30, color: '#b91c1c' }}>{botaoVoltar}<p>Erro: {erro}</p></div>;
+  }
   if (!attempt || attempt.mockExam.questions.length === 0) {
-    return <div style={{ padding: 30 }}>Este simulado não possui questões.</div>;
+    return <div style={{ padding: 30 }}>{botaoVoltar}<p>Este simulado não possui questões.</p></div>;
   }
 
   const questoes = [...attempt.mockExam.questions].sort((a, b) => a.position - b.position);
@@ -56,8 +95,17 @@ export function FazerSimulado({ attemptId, onFinalizar }: FazerSimuladoProps) {
   const isUltima = indiceQuestaoAtual === total - 1;
   const marcada = respostas[atual.id];
 
-  const selecionar = (alternativaId: string) => {
-    setRespostas({ ...respostas, [atual.id]: alternativaId });
+  const selecionar = async (alternativaId: string) => {
+    setRespostas((atuais) => ({ ...atuais, [atual.id]: alternativaId }));
+    setSalvandoResposta(true);
+    setErro(null);
+    try {
+      await simuladoService.salvarResposta(attemptId, atual.id, alternativaId);
+    } catch (err: any) {
+      setErro(err?.response?.data?.details || err?.response?.data?.error || 'Não foi possível salvar sua resposta.');
+    } finally {
+      setSalvandoResposta(false);
+    }
   };
 
   async function handleProxima() {
@@ -84,9 +132,12 @@ export function FazerSimulado({ attemptId, onFinalizar }: FazerSimuladoProps) {
   return (
     <div className="fazer-simulado-container">
       <header className="fazer-simulado-header">
-        <div className="logo-container">
-          <span className="logo-revoada">Revoada</span>
-          <span className="logo-digital">Digital</span>
+        <div className="fazer-simulado-header-left">
+          {botaoVoltar}
+          <div className="logo-container">
+            <span className="logo-revoada">Revoada</span>
+            <span className="logo-digital">Digital</span>
+          </div>
         </div>
         <div className="cronometro">Tempo: {formatarTempo(tempoSegundos)}</div>
       </header>
@@ -113,7 +164,8 @@ export function FazerSimulado({ attemptId, onFinalizar }: FazerSimuladoProps) {
                     name={`questao-${atual.id}`}
                     value={alt.id}
                     checked={marcada === alt.id}
-                    onChange={() => selecionar(alt.id)}
+                    disabled={salvandoResposta || enviando}
+                    onChange={() => void selecionar(alt.id)}
                   />
                   <span className="alternativa-letra">{letra})</span>
                   <span className="alternativa-texto">{alt.text}</span>
@@ -125,7 +177,7 @@ export function FazerSimulado({ attemptId, onFinalizar }: FazerSimuladoProps) {
           {erro && <p style={{ color: '#b91c1c', marginTop: 10 }}>{erro}</p>}
 
           <div className="acoes-container">
-            <button className="btn-proxima" onClick={handleProxima} disabled={!marcada || enviando}>
+            <button className="btn-proxima" onClick={handleProxima} disabled={!marcada || enviando || salvandoResposta}>
               {enviando ? 'Enviando...' : isUltima ? 'Finalizar Simulado' : 'Próxima Questão'}
             </button>
           </div>

@@ -5,9 +5,10 @@ import type { Attempt } from '../../types/attempts.types';
 
 interface HistoryPageProps {
   onBack?: () => void;
+  onContinue?: (attemptId: string) => void;
 }
 
-export function HistoryPage({ onBack }: HistoryPageProps) {
+export function HistoryPage({ onBack, onContinue }: HistoryPageProps) {
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,8 +22,7 @@ export function HistoryPage({ onBack }: HistoryPageProps) {
       try {
         // Endpoint correto: GET /attempts?userId= (via Cliente_Attempts da feature Dashboard).
         const data = await buscarAttempts(sessao.getUserId(), sessao.getAuthToken());
-        // So tentativas concluidas aparecem no historico.
-        setAttempts(data.filter((a) => a.status === 'SUBMITTED'));
+        setAttempts(data);
       } catch (err: any) {
         setError(err?.message ?? 'Falha ao carregar o histórico.');
       } finally {
@@ -32,7 +32,9 @@ export function HistoryPage({ onBack }: HistoryPageProps) {
     fetchHistory();
   }, []);
 
+  const inProgressAttempts = attempts.filter((attempt) => attempt.status === 'IN_PROGRESS');
   const filteredAttempts = attempts.filter((attempt) => {
+    if (attempt.status !== 'SUBMITTED') return false;
     if (!attempt.submittedAt) return false;
     const attemptDate = new Date(attempt.submittedAt).getTime();
     const start = startDate ? new Date(startDate + 'T00:00:00').getTime() : 0;
@@ -51,6 +53,31 @@ export function HistoryPage({ onBack }: HistoryPageProps) {
         <h1 style={{ fontSize: '24px', fontWeight: 'bold', marginBottom: '24px', color: '#1e3a8a' }}>
           Histórico de Simulados
         </h1>
+        {inProgressAttempts.length > 0 && (
+          <section aria-label="Simulados em andamento" style={{ marginBottom: '24px' }}>
+            <h2 style={{ fontSize: '18px', color: '#1e3a8a', marginBottom: '12px' }}>
+              Simulados em andamento
+            </h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {inProgressAttempts.map((attempt) => (
+                <div key={attempt.id} style={{ padding: '16px', backgroundColor: '#ffffff', border: '1px solid #e5e7eb', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <p style={{ fontWeight: 'bold', margin: 0 }}>
+                    {attempt.mockExam?.name ?? 'Simulado'}
+                  </p>
+                  {onContinue && (
+                    <button
+                      type="button"
+                      onClick={() => onContinue(attempt.id)}
+                      className="btn-voltar-laranja"
+                    >
+                      Continuar
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
         <div style={{ display: 'flex', gap: '16px', marginBottom: '24px', padding: '16px', backgroundColor: '#e5e7eb', borderRadius: '8px', border: 'none' }}>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <label style={{ fontSize: '14px', fontWeight: 'bold', marginBottom: '4px' }}>Data Inicial</label>
@@ -65,7 +92,7 @@ export function HistoryPage({ onBack }: HistoryPageProps) {
         </div>
         {loading && <p>Carregando histórico...</p>}
         {error && <p style={{ color: 'red' }}>{error}</p>}
-        {!loading && !error && filteredAttempts.length === 0 && (
+        {!loading && !error && filteredAttempts.length === 0 && inProgressAttempts.length === 0 && (
           <p>Nenhum simulado encontrado para este período.</p>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

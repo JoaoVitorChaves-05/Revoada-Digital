@@ -16,6 +16,31 @@
 .logo-revoada { color: #F97316; font-weight: 700; font-size: 1.2rem; }
 .logo-digital { color: #1E3A8A; font-weight: 900; font-size: 1.2rem; }
 
+.fazer-simulado-header-left {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.btn-voltar-simulado {
+  border: 1px solid #D1D5DB;
+  border-radius: 8px;
+  background-color: #FFFFFF;
+  color: #1E3A8A;
+  padding: 0.6rem 1rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-voltar-simulado:hover {
+  background-color: #F3F6FF;
+}
+
+.btn-voltar-simulado:disabled {
+  cursor: wait;
+}
+
 .cronometro {
   background-color: #1E3A8A;
   color: #FFFFFF;

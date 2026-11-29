@@ -9,6 +9,8 @@ vi.mock('../repositories/attempt.repository', () => ({
 function createRepositoryMock() {
   return {
     findByUserId: vi.fn(),
+    findById: vi.fn(),
+    saveAnswer: vi.fn(),
   };
 }
 
@@ -31,5 +33,48 @@ describe('AttemptService', () => {
     await expect(service.getUserAttempts('usuario-1')).resolves.toEqual(attempts);
     expect(repository.findByUserId).toHaveBeenCalledOnce();
     expect(repository.findByUserId).toHaveBeenCalledWith('usuario-1');
+  });
+
+  it('salva uma resposta válida de uma tentativa em andamento', async () => {
+    repository.findById.mockResolvedValue({
+      status: 'IN_PROGRESS',
+      mockExam: {
+        questions: [{
+          questionId: 'questao-1',
+          question: {
+            alternatives: [{ id: 'alternativa-1' }],
+          },
+        }],
+      },
+    });
+    repository.saveAnswer.mockResolvedValue({ id: 'resposta-1' });
+
+    await expect(service.saveAnswer('tentativa-1', {
+      questionId: 'questao-1',
+      selectedAlternativeId: 'alternativa-1',
+    })).resolves.toEqual({ id: 'resposta-1' });
+    expect(repository.saveAnswer).toHaveBeenCalledWith({
+      attemptId: 'tentativa-1',
+      questionId: 'questao-1',
+      selectedAlternativeId: 'alternativa-1',
+    });
+  });
+
+  it('rejeita uma alternativa que não pertence à questão', async () => {
+    repository.findById.mockResolvedValue({
+      status: 'IN_PROGRESS',
+      mockExam: {
+        questions: [{
+          questionId: 'questao-1',
+          question: { alternatives: [] },
+        }],
+      },
+    });
+
+    await expect(service.saveAnswer('tentativa-1', {
+      questionId: 'questao-1',
+      selectedAlternativeId: 'alternativa-estranha',
+    })).rejects.toThrow('A alternativa selecionada não pertence a esta questão.');
+    expect(repository.saveAnswer).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-export type AttemptStatus = 'IN_PROGRESS' | 'SUBMITTED';
+export type AttemptStatus = 'IN_PROGRESS' | 'SUBMITTED' | 'ABANDONED';
 
 export interface AttemptAnswer {
   id: string;

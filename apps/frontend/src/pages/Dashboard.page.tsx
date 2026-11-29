@@ -37,6 +37,8 @@ export interface DashboardPageProps {
   onVerEstatisticas: () => void;
   /** Nome do aluno logado (exibido no menu de usuário do cabeçalho). */
   userName?: string;
+  userId?: string;
+  onContinueAttempt?: (attemptId: string) => void;
   /** Navegação do cabeçalho padrão (mesmo das demais telas logadas). */
   onSimulados?: () => void;
   onComunidade?: () => void;
@@ -102,6 +104,8 @@ const colunasStyle: CSSProperties = {
 export function DashboardPage({
   onVerEstatisticas,
   userName,
+  userId,
+  onContinueAttempt,
   onSimulados,
   onComunidade,
   onChat,
@@ -273,7 +277,7 @@ export function DashboardPage({
       </section>
 
       <div className="dashboard__blocos" style={{ ...colunasStyle, marginTop: '1.5rem' }}>
-        <ContinueDeOndeParou />
+        <ContinueDeOndeParou userId={userId} onContinue={onContinueAttempt} />
         <BlocoDesempenhoAreas
           areas={areas}
           loading={areasLoading}

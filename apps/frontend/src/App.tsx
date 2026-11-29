@@ -283,6 +283,11 @@ if (screen === 'disciplinas') {
         onBack={() => setScreen('comunidade')}
         onVerEstatisticas={() => setScreen('desempenho')}
         userName={usuario?.full_name}
+        userId={usuario?.id}
+        onContinueAttempt={(attemptId) => {
+          setAttemptAtivo(attemptId)
+          setScreen('fazer-simulado')
+        }}
         onSimulados={() => abrirGeradorSimulado(false, undefined, 'dashboard')}
         onComunidade={() => setScreen('comunidade')}
         onChat={() => setScreen('chat')}
@@ -318,6 +323,7 @@ if (screen === 'disciplinas') {
       <FazerSimulado
         attemptId={attemptAtivo}
         onFinalizar={(attemptId) => { setAttemptAtivo(attemptId); setScreen('result') }}
+        onVoltar={() => setScreen('dashboard')}
       />
     )
   }
@@ -326,7 +332,15 @@ if (screen === 'disciplinas') {
     if (!usuario) { setScreen('login'); return null }
     // Usa a tela de historico da feature Dashboard (HistoryPage), que resolve o
     // aluno via Servico_Sessao (agora conectado ao usuario logado).
-    return <HistoryPage onBack={() => setScreen('dashboard')} />
+    return (
+      <HistoryPage
+        onBack={() => setScreen('dashboard')}
+        onContinue={(attemptId) => {
+          setAttemptAtivo(attemptId)
+          setScreen('fazer-simulado')
+        }}
+      />
+    )
   }
 
   if (screen === 'perfil') {
