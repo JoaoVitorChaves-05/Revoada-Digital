@@ -219,22 +219,25 @@ export function GerarSimulado({ userId, onIniciar, onBack, iniciarComErradas = f
             </div>
 
             <div className="form-group">
-              <label className="checkbox-linha">
-                <input
-                  type="checkbox"
-                  checked={apenasErradas}
-                  onChange={(e) => {
-                    setApenasErradas(e.target.checked);
-                    setPoucasErradas(null);
-                    setErro(null);
-                  }}
-                />
-                Apenas questões que eu errei ou deixei em branco
+              <label className="toggle-linha">
+                <span className="toggle-switch">
+                  <input
+                    type="checkbox"
+                    checked={apenasErradas}
+                    onChange={(e) => {
+                      setApenasErradas(e.target.checked);
+                      setPoucasErradas(null);
+                      setErro(null);
+                    }}
+                  />
+                  <span className="toggle-trilho" aria-hidden="true" />
+                </span>
+                <span className="toggle-texto">Apenas questões que eu errei ou deixei em branco</span>
               </label>
             </div>
 
             {apenasErradas && (
-              <div className="form-group">
+              <div className="form-group fonte-erradas">
                 <label htmlFor="fonte">Considerar erros de</label>
                 <select id="fonte" value={fonte} onChange={(e) => setFonte(e.target.value as FonteErradas)}>
                   {FONTES.map((f) => (

@@ -46,8 +46,15 @@
   margin: 4rem auto;
   display: flex;
   gap: 4rem;
-  align-items: center;
+  /* flex-start evita que o texto da esquerda "suba/desca" ao crescer o card. */
+  align-items: flex-start;
   padding: 0 2rem;
+}
+
+/* Fixa o texto de apresentacao no topo, independente da altura do card. */
+.apresentacao {
+  position: sticky;
+  top: 4rem;
 }
 
 .apresentacao {
@@ -97,7 +104,7 @@
 }
 
 .form-group select,
-.form-group input {
+.form-group input:not(.toggle-switch input) {
   padding: 0.85rem 1rem;
   border: 1px solid #D1D5DB;
   border-radius: 8px;
@@ -106,6 +113,17 @@
   outline: none;
   background-color: #F9FAFB;
   transition: all 0.2s;
+}
+
+/* Seta customizada do select, afastada da borda direita (item de design). */
+.form-group select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%234B5563' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  /* Afasta a seta ~0.6rem da borda, em vez de colada. */
+  background-position: right 1rem center;
+  padding-right: 2.5rem;
 }
 
 .form-group select:focus,
@@ -138,18 +156,104 @@
   cursor: not-allowed;
 }
 
-/* Linha de checkbox: rotulo e caixa lado a lado, sem empilhar. */
-.checkbox-linha {
-  flex-direction: row !important;
+/* Linha do toggle: switch e rotulo lado a lado, com respiro entre eles.
+   display/flex explicitos para nao depender do estilo generico de label. */
+.toggle-linha {
+  display: flex;
+  flex-direction: row;
   align-items: center;
-  gap: 0.6rem;
+  gap: 1rem;
   margin-bottom: 0 !important;
   cursor: pointer;
 }
 
-.checkbox-linha input {
-  width: auto;
+/* Toggle switch acessivel: o checkbox real fica escondido, o visual e o <span>.
+   Desligado = cinza; ligado = laranja da marca (#F97316). */
+.toggle-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 24px;
+}
+
+.toggle-switch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.toggle-trilho {
+  position: absolute;
+  inset: 0;
+  background-color: #CBD5E1;
+  border-radius: 999px;
+  transition: background-color 0.2s ease;
+  pointer-events: none;
+}
+
+.toggle-trilho::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  background-color: #FFFFFF;
+  border-radius: 50%;
+  transition: transform 0.2s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.toggle-switch input:checked + .toggle-trilho {
+  background-color: #F97316;
+}
+
+.toggle-switch input:checked + .toggle-trilho::before {
+  transform: translateX(20px);
+}
+
+/* Foco visivel por teclado (acessibilidade). */
+.toggle-switch input:focus-visible + .toggle-trilho {
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.35);
+}
+
+.toggle-texto {
+  font-weight: 600;
+  color: #374151;
+  font-size: 0.95rem;
+}
+
+/* Animacao de "deslizar pra baixo" do bloco de fonte das erradas (item 3). */
+.fonte-erradas {
+  overflow: hidden;
+  animation: desliza-abre 0.25s ease;
+}
+
+@keyframes desliza-abre {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+    max-height: 0;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    max-height: 160px;
+  }
+}
+
+/* Respeita quem prefere menos movimento. */
+@media (prefers-reduced-motion: reduce) {
+  .fonte-erradas {
+    animation: none;
+  }
 }
 
 .gerar-simulado-erro {
