@@ -62,7 +62,7 @@ export function GerarSimulado({ userId, onIniciar, onBack }: GerarSimuladoProps)
       if (!studentId) {
         throw new Error('Apenas alunos podem gerar simulados.');
       }
-      const simulado = await simuladoService.gerar(studentId, materia, concept);
+      const simulado = await simuladoService.gerar(studentId, { subject: materia, concept });
       const tentativa = await simuladoService.criarTentativa(simulado.id);
       onIniciar(tentativa.id);
     } catch (err: any) {
