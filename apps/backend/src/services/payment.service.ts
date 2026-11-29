@@ -84,6 +84,25 @@ function isMercadoPagoCheckoutUrl(value: string) {
 	}
 }
 
+function buildBackUrls(frontendUrl: string) {
+	try {
+		const url = new URL(frontendUrl);
+		const localHosts = ['localhost', '127.0.0.1', '::1', '[::1]'];
+		if (url.protocol !== 'https:' || localHosts.includes(url.hostname)) {
+			return undefined;
+		}
+
+		const returnUrl = url.toString().replace(/\/+$/, '');
+		return {
+			success: returnUrl,
+			pending: returnUrl,
+			failure: returnUrl,
+		};
+	} catch {
+		return undefined;
+	}
+}
+
 export class PaymentService {
 	async createDonation(input: DonationInput) {
 		const accessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN;
@@ -106,6 +125,7 @@ export class PaymentService {
 			const frontendUrl = (
 				process.env.FRONTEND_URL ?? 'http://localhost:5173'
 			).replace(/\/+$/, '');
+			const backUrls = buildBackUrls(frontendUrl);
 			const notificationUrl = process.env.MERCADO_PAGO_WEBHOOK_URL?.trim();
 			const response = await fetch(
 				'https://api.mercadopago.com/checkout/preferences',
@@ -128,12 +148,9 @@ export class PaymentService {
 							email: input.donorEmail,
 						},
 						external_reference: externalReference,
-						back_urls: {
-							success: frontendUrl,
-							pending: frontendUrl,
-							failure: frontendUrl,
-						},
-						auto_return: 'approved',
+						...(backUrls
+							? { back_urls: backUrls, auto_return: 'approved' }
+							: {}),
 						...(notificationUrl ? { notification_url: notificationUrl } : {}),
 					}),
 				},

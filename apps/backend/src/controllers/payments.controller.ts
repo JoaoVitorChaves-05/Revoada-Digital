@@ -13,14 +13,37 @@ export async function createDonation(req: Request, res: Response) {
 		return res.status(201).json(checkout);
 	} catch (error) {
 		if (error instanceof Error && error.message === 'MERCADO_PAGO_ACCESS_TOKEN não configurado') {
-			return res.status(503).json({ error: 'Checkout de doação indisponível no momento.' });
+			return res.status(503).json({
+				error: 'Checkout não configurado. Defina o token do Mercado Pago no backend.',
+			});
 		}
 		if (
 			error instanceof Error &&
-			(error.message.startsWith('Mercado Pago retornou ') ||
-				error.message === 'Resposta inválida do Mercado Pago')
+			error.message === 'Resposta inválida do Mercado Pago'
 		) {
-			return res.status(502).json({ error: 'Não foi possível iniciar o pagamento.' });
+			return res.status(502).json({
+				error: 'O Mercado Pago não retornou um link de checkout válido.',
+			});
+		}
+		const providerStatus = error instanceof Error
+			? /^Mercado Pago retornou (\d+)$/.exec(error.message)?.[1]
+			: undefined;
+		if (providerStatus) {
+			const status = Number(providerStatus);
+			console.error('Erro do Mercado Pago ao criar preferência de doação', { status });
+			if (status === 401 || status === 403) {
+				return res.status(502).json({
+					error: 'O Mercado Pago rejeitou as credenciais de acesso configuradas.',
+				});
+			}
+			if (status === 400) {
+				return res.status(502).json({
+					error: 'O Mercado Pago rejeitou a solicitação de checkout (HTTP 400). Verifique os dados e a configuração da integração.',
+				});
+			}
+			return res.status(502).json({
+				error: `O Mercado Pago não iniciou o checkout (HTTP ${status}).`,
+			});
 		}
 
 		console.error('Erro ao criar pagamento de doação:', error);

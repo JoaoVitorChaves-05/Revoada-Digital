@@ -144,7 +144,7 @@ export function HomeScreen({ onCadastro, onLogin, onDoar }: HomeScreenProps) {
 
         {/* TIME / ROLETA */}
         <div id="time">
-          <RoletaIdealizadores />
+          <RoletaIdealizadores onDoar={onDoar} />
         </div>
       </main>
     </div>

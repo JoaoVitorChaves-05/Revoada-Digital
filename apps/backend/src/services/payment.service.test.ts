@@ -23,6 +23,7 @@ describe('PaymentService - Mercado Pago webhook', () => {
 		vi.resetAllMocks();
 		process.env.MERCADO_PAGO_WEBHOOK_SECRET = 'test-secret';
 		process.env.MERCADO_PAGO_ACCESS_TOKEN = 'test-token';
+		process.env.FRONTEND_URL = 'http://localhost:5173';
 	});
 
 	function signature(paymentId: string, requestId: string, timestamp: string) {
@@ -108,10 +109,45 @@ describe('PaymentService - Mercado Pago webhook', () => {
 			items: [expect.objectContaining({ unit_price: 25.5, currency_id: 'BRL' })],
 			payer: { name: 'Ana Teste', email: 'ana@example.com' },
 		}));
+		expect(preferenceRequest).not.toHaveProperty('back_urls');
+		expect(preferenceRequest).not.toHaveProperty('auto_return');
 		expect(prisma.payment.update).toHaveBeenCalledWith({
 			where: { id: 'donation-1' },
 			data: { preferenceId: 'preference-1' },
 		});
+	});
+
+	it('configura retorno automático apenas com URL pública HTTPS', async () => {
+		process.env.FRONTEND_URL = 'https://revoada.example';
+		vi.mocked(prisma.payment.create).mockResolvedValue({
+			id: 'donation-2',
+		} as never);
+		vi.mocked(prisma.payment.update).mockResolvedValue({
+			id: 'donation-2',
+		} as never);
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			status: 201,
+			json: async () => ({
+				id: 'preference-2',
+				init_point: 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=preference-2',
+			}),
+		});
+		vi.stubGlobal('fetch', fetchMock);
+
+		await new PaymentService().createDonation({
+			donorName: 'Ana Teste',
+			donorEmail: 'ana@example.com',
+			amount: 10,
+		});
+
+		const preferenceRequest = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+		expect(preferenceRequest.back_urls).toEqual({
+			success: 'https://revoada.example',
+			pending: 'https://revoada.example',
+			failure: 'https://revoada.example',
+		});
+		expect(preferenceRequest.auto_return).toBe('approved');
 	});
 
 	it('vincula o webhook à doação que já foi registrada', async () => {
