@@ -132,3 +132,78 @@
 .btn-gerar:hover {
   opacity: 0.9;
 }
+
+.btn-gerar:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Linha de checkbox: rotulo e caixa lado a lado, sem empilhar. */
+.checkbox-linha {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0 !important;
+  cursor: pointer;
+}
+
+.checkbox-linha input {
+  width: auto;
+  margin: 0;
+}
+
+.gerar-simulado-erro {
+  color: #B91C1C;
+  font-weight: 600;
+  margin-bottom: 1rem;
+}
+
+/* Aviso de "poucas questoes erradas" com as duas acoes de escolha. */
+.gerar-simulado-aviso {
+  background-color: #FFFBEB;
+  border: 1px solid #FCD34D;
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.gerar-simulado-aviso p {
+  color: #92400E;
+  margin: 0 0 0.75rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.gerar-simulado-aviso-acoes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.btn-secundario {
+  width: 100%;
+  background-color: #FFFFFF;
+  color: #1E3A8A;
+  border: 1px solid #1E3A8A;
+  padding: 0.85rem;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.btn-secundario:hover {
+  opacity: 0.85;
+}
+
+.btn-secundario:disabled,
+.gerar-simulado-aviso .btn-gerar:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Dentro do aviso, o botao primario nao precisa da margem superior padrao. */
+.gerar-simulado-aviso .btn-gerar {
+  margin-top: 0;
+}

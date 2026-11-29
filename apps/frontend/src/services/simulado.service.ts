@@ -12,6 +12,7 @@ export interface OpcoesGerarSimulado {
   onlyMistakes?: {
     source: FonteErradas;
     fillWithOthers: boolean;
+    allowFewer?: boolean;
   };
 }
 
