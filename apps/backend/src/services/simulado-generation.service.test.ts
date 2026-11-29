@@ -85,7 +85,7 @@ describe('SimuladoGenerationService', () => {
 
             await service.generate({
                 studentId: 'aluno-1',
-                onlyMistakes: { source: 'ALL', fillWithOthers: false },
+                onlyMistakes: { source: 'ALL', fillWithOthers: false, allowFewer: false },
             });
 
             expect(repository.findWrongQuestionIds).toHaveBeenCalledWith(
@@ -108,7 +108,7 @@ describe('SimuladoGenerationService', () => {
             await expect(
                 service.generate({
                     studentId: 'aluno-1',
-                    onlyMistakes: { source: 'LAST', fillWithOthers: true },
+                    onlyMistakes: { source: 'LAST', fillWithOthers: true, allowFewer: false },
                 }),
             ).rejects.toMatchObject({ code: 'NO_MISTAKES_FOUND' });
 
@@ -121,11 +121,42 @@ describe('SimuladoGenerationService', () => {
             await expect(
                 service.generate({
                     studentId: 'aluno-1',
-                    onlyMistakes: { source: 'ALL', fillWithOthers: false },
+                    onlyMistakes: { source: 'ALL', fillWithOthers: false, allowFewer: false },
                 }),
             ).rejects.toMatchObject({ code: 'FEW_MISTAKES', availableCount: 3 });
 
             expect(repository.createWithQuestions).not.toHaveBeenCalled();
+        });
+
+        it('gera só com as erradas disponíveis quando allowFewer=true', async () => {
+            repository.findWrongQuestionIds.mockResolvedValue(['q1', 'q2', 'q3']);
+            repository.createWithQuestions.mockResolvedValue({ id: 's1' });
+
+            await service.generate({
+                studentId: 'aluno-1',
+                onlyMistakes: { source: 'ALL', fillWithOthers: false, allowFewer: true },
+            });
+
+            // Não completa; usa exatamente as 3 erradas.
+            expect(repository.findFillerQuestionIds).not.toHaveBeenCalled();
+            expect(repository.createWithQuestions).toHaveBeenCalledWith(
+                'aluno-1',
+                'Revisão de erros',
+                ['q1', 'q2', 'q3'],
+            );
+        });
+
+        it('prioriza completar sobre allowFewer quando ambos são true', async () => {
+            repository.findWrongQuestionIds.mockResolvedValue(['q1', 'q2', 'q3']);
+            repository.findFillerQuestionIds.mockResolvedValue(['f1', 'f2', 'f3', 'f4', 'f5']);
+            repository.createWithQuestions.mockResolvedValue({ id: 's1' });
+
+            await service.generate({
+                studentId: 'aluno-1',
+                onlyMistakes: { source: 'ALL', fillWithOthers: true, allowFewer: true },
+            });
+
+            expect(repository.findFillerQuestionIds).toHaveBeenCalled();
         });
 
         it('completa com outras questões quando há poucas e fillWithOthers=true', async () => {
@@ -135,7 +166,7 @@ describe('SimuladoGenerationService', () => {
 
             await service.generate({
                 studentId: 'aluno-1',
-                onlyMistakes: { source: 'ALL', fillWithOthers: true },
+                onlyMistakes: { source: 'ALL', fillWithOthers: true, allowFewer: false },
             });
 
             expect(repository.findFillerQuestionIds).toHaveBeenCalledWith(
@@ -157,7 +188,7 @@ describe('SimuladoGenerationService', () => {
             await service.generate({
                 studentId: 'aluno-1',
                 subject: 'História',
-                onlyMistakes: { source: 'LAST_3', fillWithOthers: false },
+                onlyMistakes: { source: 'LAST_3', fillWithOthers: false, allowFewer: false },
             });
 
             expect(repository.findWrongQuestionIds).toHaveBeenCalledWith(
@@ -181,7 +212,7 @@ describe('SimuladoGenerationService', () => {
                 subject: 'Matemática',
                 concept: 'Função Afim',
                 difficulty: 5,
-                onlyMistakes: { source: 'ALL', fillWithOthers: false },
+                onlyMistakes: { source: 'ALL', fillWithOthers: false, allowFewer: false },
             });
 
             expect(repository.findWrongQuestionIds).toHaveBeenCalledWith(

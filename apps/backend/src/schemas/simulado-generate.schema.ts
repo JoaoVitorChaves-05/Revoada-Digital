@@ -12,6 +12,9 @@ const onlyMistakesSchema = z.object({
     source: mistakeSourceSchema,
     // Quando há poucas questões erradas, completa o simulado com outras questões.
     fillWithOthers: z.boolean().default(false),
+    // Permite gerar com menos de 8 questões quando o aluno aceita fazer só com
+    // as erradas disponíveis (em vez de completar). fillWithOthers tem prioridade.
+    allowFewer: z.boolean().default(false),
 });
 
 export const generateSimuladoSchema = z.object({

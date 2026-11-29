@@ -65,6 +65,7 @@ export class SimuladoGenerationService {
     private async selectMistakeQuestions(data: GenerateSimuladoInput) {
         const source: MistakeSource = data.onlyMistakes!.source;
         const fillWithOthers = data.onlyMistakes!.fillWithOthers;
+        const allowFewer = data.onlyMistakes!.allowFewer;
         const filters = this.buildFilters(data);
 
         const mistakeIds = await this.generationRepository.findWrongQuestionIds(
@@ -84,21 +85,24 @@ export class SimuladoGenerationService {
         let questionIds = mistakeIds;
 
         if (mistakeIds.length < QUESTIONS_PER_SIMULADO) {
-            if (!fillWithOthers) {
+            if (fillWithOthers) {
+                // Completa com outras questões até o tamanho cheio.
+                const missing = QUESTIONS_PER_SIMULADO - mistakeIds.length;
+                const fillers = await this.generationRepository.findFillerQuestionIds(
+                    mistakeIds,
+                    missing,
+                    filters,
+                );
+                questionIds = [...mistakeIds, ...fillers];
+            } else if (!allowFewer) {
+                // Nem completar nem aceitar menos: a UI decide o próximo passo.
                 throw new SimuladoError(
                     'FEW_MISTAKES',
                     'Há poucas questões erradas para um simulado completo',
                     mistakeIds.length,
                 );
             }
-
-            const missing = QUESTIONS_PER_SIMULADO - mistakeIds.length;
-            const fillers = await this.generationRepository.findFillerQuestionIds(
-                mistakeIds,
-                missing,
-                filters,
-            );
-            questionIds = [...mistakeIds, ...fillers];
+            // allowFewer=true: mantém só as erradas disponíveis (questionIds = mistakeIds).
         } else {
             // Mais erradas do que cabe: usa as mais recentes até o tamanho.
             questionIds = mistakeIds.slice(0, QUESTIONS_PER_SIMULADO);
