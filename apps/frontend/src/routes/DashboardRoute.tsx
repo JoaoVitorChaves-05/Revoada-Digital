@@ -12,6 +12,8 @@ export function DashboardRoute() {
     <Dashboard
       onVerEstatisticas={() => navigate('/desempenho')}
       onVerDisciplinas={() => navigate('/disciplinas')}
+      onRevisarErradas={() => navigate('/simulado/gerar?modo=erradas')}
+      onMontarSimulado={() => navigate('/simulado/gerar')}
     />
   );
 }

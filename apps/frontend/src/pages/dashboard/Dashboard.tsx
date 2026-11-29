@@ -33,6 +33,10 @@ export interface DashboardPageProps {
   onVerEstatisticas: () => void;
   /** Navegação do bloco de disciplinas (clique no card "ver disciplinas"). */
   onVerDisciplinas?: () => void;
+  /** Atalho "Revisão recomendada": abre a geração já em modo questões erradas. */
+  onRevisarErradas?: () => void;
+  /** Botão "Montar meu simulado": abre a geração padrão. */
+  onMontarSimulado?: () => void;
 }
 
 
@@ -82,6 +86,8 @@ const colunasStyle: CSSProperties = {
 export function Dashboard({
   onVerEstatisticas,
   onVerDisciplinas,
+  onRevisarErradas,
+  onMontarSimulado,
 }: DashboardPageProps) {
   const [metricas, setMetricas] = useState<MetricasDashboard | null>(null);
   const [totalTentativas, setTotalTentativas] = useState<number>(0);
@@ -204,7 +210,10 @@ export function Dashboard({
         <ContinueDeOndeParou />
         <BlocoDesempenhoAreas onVerEstatisticas={onVerEstatisticas} />
         <BlocoDisciplinas onVerDisciplinas={() => onVerDisciplinas?.()} />
-        <BlocoRadar />
+        <BlocoRadar
+          onRevisarErradas={onRevisarErradas}
+          onMontarSimulado={onMontarSimulado}
+        />
       </div>
 
       <RodapeInstitucional />
