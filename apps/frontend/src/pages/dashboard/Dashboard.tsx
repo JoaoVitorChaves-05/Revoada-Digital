@@ -6,8 +6,11 @@ import './Dashboard.css';
 import { theme } from '../../utils/colors';
 import { sessao } from '../../utils/sessao';
 import { buscarAttempts } from '../../utils/attemptsClient';
+import { buscarDesempenhoAreas } from '../../utils/desempenhoAreasClient';
 import { derivarMetricas } from '../../utils/derivadorMetricas';
 import type { MetricasDashboard } from '../../types/dashboard.types';
+import type { DesempenhoArea } from '../../types/desempenhoAreas.types';
+import { formatarTempoTotalEstudo } from '../../utils/tempoSimulado';
 import { Saudacao } from '../../components/dashboard/Saudacao';
 import { CardMetrica } from '../../components/dashboard/CardMetrica';
 import { GraficoFrequencia } from '../../components/dashboard/GraficoFrequencia';
@@ -21,16 +24,21 @@ import { HeaderApp } from '../../components/HeaderApp';
 
 /**
  * Dashboard do Aluno ("Início"), página rica com `fetch` espelhando o padrão de
- * `PainelDesempenho.page.tsx` (R3). A página é a única orquestradora: obtém o
- * `userId` pelo Serviço_Sessão, delega o fetch ao Cliente_Attempts (único ponto
- * de I/O, R18.1) e deriva as métricas com funções puras do Derivador_Metricas.
+ * `PainelDesempenho.page.tsx` (R3). A página orquestra as consultas do aluno
+ * e deriva métricas de tentativas com funções puras do Derivador_Metricas.
  * Ela escolhe entre os estados de UI carregamento/erro/vazio/sucesso (R3.2–R3.5)
- * e distribui as `MetricasDashboard` aos componentes de bloco de apresentação.
+ * e distribui as métricas e os dados por área aos blocos de apresentação.
  */
 
 export interface DashboardPageProps {
   /** Aciona a navegação para o painel de estatísticas/desempenho (R12.4). */
   onVerEstatisticas: () => void;
+  /** Navegação do bloco de disciplinas (clique no card). */
+  onNavigate?: (destino: string) => void;
+  /** Gera um simulado filtrado pela área selecionada no bloco de disciplinas. */
+  onEstudar?: (area: string) => void;
+  /** Abre a geração automática sem filtros de área. */
+  onMontarSimulado?: () => void;
   /** Navegação do bloco de disciplinas (clique no card "ver disciplinas"). */
   onVerDisciplinas?: () => void;
   /** Navegação ao clicar em "Estudar" em uma disciplina do bloco. */
@@ -80,69 +88,104 @@ const colunasStyle: CSSProperties = {
   gap: '1rem',
 };
 
+function DashboardLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="min-h-screen bg-[#f7f9fc] text-slate-700">
+      <HeaderApp />
+      <main className="mx-auto max-w-[1100px] px-4 py-8 sm:px-10 lg:px-[6%]">
+        {children}
+      </main>
+    </div>
+  );
+}
 
 export function Dashboard({
   onVerEstatisticas,
+  onNavigate,
+  onEstudar,
+  onMontarSimulado,
   onVerDisciplinas,
   onEstudarDisciplina,
 }: DashboardPageProps) {
   const [metricas, setMetricas] = useState<MetricasDashboard | null>(null);
+  const [areas, setAreas] = useState<DesempenhoArea[] | null>(null);
+  const [areasLoading, setAreasLoading] = useState(true);
+  const [areasError, setAreasError] = useState(false);
+  const [areasReloadKey, setAreasReloadKey] = useState(0);
   const [totalTentativas, setTotalTentativas] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Layout padrao do site: fundo claro + cabecalho padrao. Envolve todos os
-  // estados da pagina (carregando/erro/vazio/sucesso) para manter a mesma cara.
-  function Layout({ children }: { children: ReactNode }) {
-    return (
-      <div className="min-h-screen bg-[#f7f9fc] text-slate-700">
-        <HeaderApp />
-        <main className="mx-auto max-w-[1100px] px-4 py-8 sm:px-10 lg:px-[6%]">
-          {children}
-        </main>
-      </div>
-    );
-  }
-
-  async function carregar() {
-    setLoading(true);
-    setError(null);
-    try {
-      const userId = sessao.getUserId();
-      const attempts = await buscarAttempts(userId, sessao.getAuthToken());
+  function carregar() {
+    const userId = sessao.getUserId();
+    void buscarAttempts(userId, sessao.getAuthToken())
+      .then((attempts) => {
       setTotalTentativas(attempts.length);
       setMetricas(derivarMetricas(attempts, new Date()));
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Erro inesperado.');
-    } finally {
-      setLoading(false);
-    }
+      })
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : 'Erro inesperado.');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }
+
+  function recarregar() {
+    setLoading(true);
+    setError(null);
+    carregar();
   }
 
   useEffect(() => {
     carregar();
   }, []);
 
+  useEffect(() => {
+    let ativo = true;
+    buscarDesempenhoAreas(sessao.getUserId(), sessao.getAuthToken())
+      .then((dados) => {
+        if (ativo) setAreas(dados);
+      })
+      .catch(() => {
+        if (ativo) setAreasError(true);
+      })
+      .finally(() => {
+        if (ativo) setAreasLoading(false);
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [areasReloadKey]);
+
+  function recarregarAreas() {
+    setAreas(null);
+    setAreasError(false);
+    setAreasLoading(true);
+    setAreasReloadKey((key) => key + 1);
+  }
+
   if (loading) {
     return (
-      <Layout>
+      <DashboardLayout>
         <p className="dashboard__status" style={statusStyle} role="status" aria-live="polite">
           Carregando seu painel...
         </p>
-      </Layout>
+      </DashboardLayout>
     );
   }
 
   if (error) {
     return (
-      <Layout>
+      <DashboardLayout>
         <p className="dashboard__erro" style={erroStyle} role="alert">
           Erro: {error}
         </p>
-        <button type="button" className="dashboard__botao" style={botaoStyle} onClick={carregar}>
+        <button type="button" className="dashboard__botao" style={botaoStyle} onClick={recarregar}>
           Tentar novamente
         </button>
-      </Layout>
+      </DashboardLayout>
     );
   }
 
@@ -159,7 +202,7 @@ export function Dashboard({
     );
 
   return (
-    <Layout>
+    <DashboardLayout>
       <Saudacao nome={sessao.getNomeAluno()} agora={new Date()} />
 
       {estadoVazio ? (
@@ -178,9 +221,7 @@ export function Dashboard({
           <CardMetrica titulo="Taxa de acerto" valor={valorTaxaAcerto} />
           <CardMetrica
             titulo="Tempo de estudo"
-            valor={
-              <Placeholder descricaoAcessivel="Tempo de estudo estará disponível em breve." />
-            }
+            valor={formatarTempoTotalEstudo(m.tempoTotalSimuladosSegundos)}
           />
           <CardMetrica
             titulo="Sequência atual"
@@ -205,15 +246,25 @@ export function Dashboard({
 
       <div className="dashboard__blocos" style={{ ...colunasStyle, marginTop: '1.5rem' }}>
         <ContinueDeOndeParou />
-        <BlocoDesempenhoAreas onVerEstatisticas={onVerEstatisticas} />
-        <BlocoDisciplinas
-          onEstudar={onEstudarDisciplina}
-          onVerDisciplinas={() => onVerDisciplinas?.()}
+        <BlocoDesempenhoAreas
+          areas={areas}
+          loading={areasLoading}
+          error={areasError}
+          onRetry={recarregarAreas}
+          onVerEstatisticas={onVerEstatisticas}
         />
-        <BlocoRadar />
+        <BlocoDisciplinas
+          areas={areas}
+          loading={areasLoading}
+          error={areasError}
+          onRetry={recarregarAreas}
+          onVerDisciplinas={onVerDisciplinas ?? (() => onNavigate?.('disciplinas'))}
+          onEstudar={onEstudar ?? onEstudarDisciplina}
+        />
+        <BlocoRadar onMontarSimulado={onMontarSimulado} />
       </div>
 
       <RodapeInstitucional />
-    </Layout>
+    </DashboardLayout>
   );
 }

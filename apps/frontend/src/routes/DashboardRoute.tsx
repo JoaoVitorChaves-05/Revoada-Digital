@@ -8,11 +8,25 @@ import { Dashboard } from '../pages/dashboard/Dashboard';
  */
 export function DashboardRoute() {
   const navigate = useNavigate();
+
+  function estudar(disciplina: string) {
+    const materiasPorArea: Record<string, string[]> = {
+      Linguagens: ['Língua Portuguesa', 'Literatura', 'Inglês', 'Espanhol', 'Artes', 'Educação Física'],
+      'Ciências Humanas': ['História', 'Geografia', 'Filosofia', 'Sociologia'],
+      Matemática: ['Matemática'],
+      'Ciências da Natureza': ['Biologia', 'Química', 'Física'],
+    };
+    navigate('/simulado/gerar', {
+      state: { automatico: true, subjects: materiasPorArea[disciplina] },
+    });
+  }
+
   return (
     <Dashboard
       onVerEstatisticas={() => navigate('/desempenho')}
       onVerDisciplinas={() => navigate('/disciplinas')}
-      onEstudarDisciplina={() => navigate('/simulado/gerar')}
+      onEstudarDisciplina={estudar}
+      onMontarSimulado={() => navigate('/simulado/gerar', { state: { automatico: true } })}
     />
   );
 }
