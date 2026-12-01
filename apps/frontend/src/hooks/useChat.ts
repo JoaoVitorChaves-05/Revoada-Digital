@@ -3,11 +3,18 @@ import {
   connectChatSocket,
   disconnectChatSocket,
 } from '../lib/chatSocket';
+import { getAuthToken } from '../auth/token';
 import type {
   ChatMessage,
   Conversation,
   MessageHistory,
 } from '../types/chat.types';
+
+// Header de autenticação REST a partir do token JWT guardado no login.
+function authHeaders(): Record<string, string> {
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 // URL base da API REST do chat. Em produção aponta para o backend persistente
 // (ex.: Railway) via VITE_API_URL; em dev, cai no backend local.
@@ -64,7 +71,7 @@ export function useChat(currentUserId: string): UseChatResult {
     setConversationsError(null);
     try {
       const response = await fetch(`${URL_BASE_API}/chat/conversations`, {
-        headers: { 'x-user-id': currentUserId },
+        headers: authHeaders(),
       });
       if (!response.ok) {
         throw new Error('Não foi possível carregar as conversas.');
@@ -87,7 +94,7 @@ export function useChat(currentUserId: string): UseChatResult {
       try {
         const response = await fetch(
           `${URL_BASE_API}/chat/messages/${otherUserId}`,
-          { headers: { 'x-user-id': currentUserId } },
+          { headers: authHeaders() },
         );
         if (!response.ok) {
           throw new Error('Não foi possível carregar as mensagens.');
