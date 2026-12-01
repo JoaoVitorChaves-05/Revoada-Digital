@@ -52,7 +52,7 @@ export function Login({ onBack, onForgot, onLoginSuccess }: LoginProps) {
       if (data.token) {
         setAuthToken(data.token)
       }
-      onLoginSuccess(data.user)
+      onLoginSuccess(data.user, data.token)
     } catch (err: unknown) {
       setErro(err instanceof Error ? err.message : 'Erro ao entrar.')
     } finally {
