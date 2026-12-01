@@ -1,9 +1,18 @@
 import { createServer } from 'http';
 import { io as createClient, type Socket as ClientSocket } from 'socket.io-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import jwt from 'jsonwebtoken';
 import { initializeSocket } from '../index';
 import { resetIO } from '../instance';
 import type { ChatServer } from '../types';
+
+// Chave fictícia, usada somente nestes testes. O handshake autentica por JWT:
+// o cliente envia handshake.auth.token e o middleware identifica pelo sub.
+const TEST_SECRET = 'socket-handler-test-secret';
+
+function tokenFor(subject: string) {
+	return jwt.sign({}, TEST_SECRET, { subject, expiresIn: '1h' });
+}
 
 const enviarMock = vi.fn();
 const marcarComoLidasMock = vi.fn();
@@ -36,9 +45,11 @@ describe('registerChatHandlers - sendMsg', () => {
 	beforeEach(() => {
 		enviarMock.mockReset();
 		marcarComoLidasMock.mockReset();
+		vi.stubEnv('JWT_SECRET', TEST_SECRET);
 	});
 
 	afterEach(() => {
+		vi.unstubAllEnvs();
 		resetIO();
 	});
 
@@ -58,10 +69,10 @@ describe('registerChatHandlers - sendMsg', () => {
 		});
 
 		const { url, close } = await createTestServer();
-		const sender = createClient(url, clientOptions({ userId: senderId }));
+		const sender = createClient(url, clientOptions({ token: tokenFor(senderId) }));
 		const recipient = createClient(
 			url,
-			clientOptions({ userId: receiverId }),
+			clientOptions({ token: tokenFor(receiverId) }),
 		);
 
 		try {
@@ -90,7 +101,7 @@ describe('registerChatHandlers - sendMsg', () => {
 
 	it('emite sendMsgError quando o payload é inválido, sem chamar o service', async () => {
 		const { url, close } = await createTestServer();
-		const sender = createClient(url, clientOptions({ userId: senderId }));
+		const sender = createClient(url, clientOptions({ token: tokenFor(senderId) }));
 
 		try {
 			await connect(sender);
