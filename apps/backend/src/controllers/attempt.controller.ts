@@ -36,6 +36,17 @@ export async function readAttempt(req: Request, res: Response) {
   }
 }
 
+export async function saveAttemptAnswer(req: Request, res: Response) {
+  const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+
+  try {
+    const result = await attemptService.saveAnswer(id, req.body);
+    return res.status(200).json(result);
+  } catch (error: any) {
+    return res.status(400).json({ error: 'Erro ao salvar resposta', details: error.message });
+  }
+}
+
 export async function submitAttempt(req: Request, res: Response) {
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
 

@@ -28,6 +28,9 @@ export function DashboardRoute() {
       onRevisarErradas={() => navigate('/simulado/gerar?modo=erradas')}
       onEstudarDisciplina={estudar}
       onMontarSimulado={() => navigate('/simulado/gerar', { state: { automatico: true } })}
+      onContinueAttempt={(attemptId) => navigate(`/simulado/fazer/${attemptId}`)}
+      onVerHistoricoQuestoes={() => navigate('/simulado/historico')}
+      onVerSimuladosEmAndamento={() => navigate('/simulado/historico')}
     />
   );
 }

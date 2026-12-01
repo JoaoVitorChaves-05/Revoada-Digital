@@ -21,5 +21,11 @@ export const submitAttemptSchema = z.object({
   creditarCoins: z.boolean().optional(),
 });
 
+export const saveAttemptAnswerSchema = z.object({
+  questionId: z.string().uuid('ID da questão inválido'),
+  selectedAlternativeId: z.string().uuid('ID da alternativa inválido'),
+});
+
 export type CreateAttemptInput = z.infer<typeof createAttemptSchema>;
 export type SubmitAttemptInput = z.infer<typeof submitAttemptSchema>;
+export type SaveAttemptAnswerInput = z.infer<typeof saveAttemptAnswerSchema>;

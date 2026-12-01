@@ -39,6 +39,9 @@ export interface DashboardPageProps {
   onEstudar?: (area: string) => void;
   /** Abre a geração automática sem filtros de área. */
   onMontarSimulado?: () => void;
+  onContinueAttempt?: (attemptId: string) => void;
+  onVerHistoricoQuestoes?: () => void;
+  onVerSimuladosEmAndamento?: () => void;
   /** Navegação do bloco de disciplinas (clique no card "ver disciplinas"). */
   onVerDisciplinas?: () => void;
   /** Atalho "Revisão recomendada": abre a geração já em modo questões erradas. */
@@ -109,6 +112,9 @@ export function Dashboard({
   onVerDisciplinas,
   onRevisarErradas,
   onEstudarDisciplina,
+  onVerHistoricoQuestoes,
+  onVerSimuladosEmAndamento,
+  onContinueAttempt,
 }: DashboardPageProps) {
   const [metricas, setMetricas] = useState<MetricasDashboard | null>(null);
   const [areas, setAreas] = useState<DesempenhoArea[] | null>(null);
@@ -248,7 +254,10 @@ export function Dashboard({
       </section>
 
       <div className="dashboard__blocos" style={{ ...colunasStyle, marginTop: '1.5rem' }}>
-        <ContinueDeOndeParou />
+        <ContinueDeOndeParou
+          userId={onContinueAttempt ? sessao.getUserId() : undefined}
+          onContinue={onContinueAttempt}
+        />
         <BlocoDesempenhoAreas
           areas={areas}
           loading={areasLoading}
@@ -267,6 +276,8 @@ export function Dashboard({
         <BlocoRadar
           onRevisarErradas={onRevisarErradas}
           onMontarSimulado={onMontarSimulado}
+          onVerHistoricoQuestoes={onVerHistoricoQuestoes}
+          onVerSimuladosEmAndamento={onVerSimuladosEmAndamento}
         />
       </div>
 

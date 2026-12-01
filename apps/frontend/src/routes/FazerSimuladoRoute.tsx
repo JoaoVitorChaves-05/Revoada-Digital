@@ -12,6 +12,7 @@ export function FazerSimuladoRoute() {
     <FazerSimulado
       attemptId={attemptId}
       onFinalizar={(id) => navigate(`/simulado/resultado/${id}`)}
+      onVoltar={() => navigate('/simulado/historico')}
     />
   );
 }

@@ -3,13 +3,18 @@ import {
   createAttempt,
   readAttempt,
   deleteAttempt,
+  saveAttemptAnswer,
   submitAttempt,
   getAttemptsFromUser,
 } from '../controllers/attempt.controller';
 import { validateSchema } from '../middlewares/validate.middleware';
+import {
+  createAttemptSchema,
+  saveAttemptAnswerSchema,
+  submitAttemptSchema,
+} from '../schemas/attempt.schema';
 import { ensureAuthenticated } from '../middlewares/auth.middleware';
 import { creditarCoinsMiddleware } from '../middlewares/creditar-coins.middleware';
-import { createAttemptSchema, submitAttemptSchema } from '../schemas/attempt.schema';
 
 const attemptsRouter = Router();
 
@@ -25,6 +30,7 @@ function injetarAttemptId(req: Request, _res: Response, next: NextFunction) {
 attemptsRouter.get('/:id', readAttempt);
 attemptsRouter.get('/', getAttemptsFromUser);
 attemptsRouter.post('/', validateSchema(createAttemptSchema), createAttempt);
+attemptsRouter.put('/:id/answers', validateSchema(saveAttemptAnswerSchema), saveAttemptAnswer);
 attemptsRouter.post(
   '/:id/submit',
   ensureAuthenticated,
