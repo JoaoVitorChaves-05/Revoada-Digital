@@ -6,6 +6,7 @@ import {
   saveAttemptAnswer,
   submitAttempt,
   getAttemptsFromUser,
+  getCoinsElegibilidade,
 } from '../controllers/attempt.controller';
 import { validateSchema } from '../middlewares/validate.middleware';
 import {
@@ -27,6 +28,8 @@ function injetarAttemptId(req: Request, _res: Response, next: NextFunction) {
   return next();
 }
 
+// Rota específica antes de '/:id' para não ser capturada como um id
+attemptsRouter.get('/coins/elegibilidade', ensureAuthenticated, getCoinsElegibilidade);
 attemptsRouter.get('/:id', readAttempt);
 attemptsRouter.get('/', getAttemptsFromUser);
 attemptsRouter.post('/', validateSchema(createAttemptSchema), createAttempt);

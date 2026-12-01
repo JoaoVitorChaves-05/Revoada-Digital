@@ -20,6 +20,7 @@ vi.mock('../lib/prisma', () => ({
     attempt: {
       count: vi.fn(),
       findUnique: vi.fn(),
+      findMany: vi.fn(),
       update: vi.fn(),
     },
     $transaction: vi.fn(),
@@ -245,5 +246,89 @@ describe('POST /attempts/:id/submit (rota + middleware de coins + controller)', 
     expect(res.status).toBe(400);
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
     expect(submitAttemptMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /attempts/coins/elegibilidade', () => {
+  let app: express.Express;
+
+  beforeEach(() => {
+    vi.stubEnv('JWT_SECRET', JWT_SECRET_TEST);
+    vi.clearAllMocks();
+    app = buildApp();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('sem token retorna 401', async () => {
+    const res = await request(app).get('/attempts/coins/elegibilidade');
+
+    expect(res.status).toBe(401);
+    expect(prismaMock.studentProfile.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('retorna 404 quando o perfil de estudante não existe', async () => {
+    prismaMock.studentProfile.findUnique.mockResolvedValue(null);
+
+    const res = await request(app)
+      .get('/attempts/coins/elegibilidade')
+      .set('Authorization', `Bearer ${tokenFor('user-1')}`);
+
+    expect(res.status).toBe(404);
+    expect(prismaMock.attempt.findMany).not.toHaveBeenCalled();
+  });
+
+  it('podeCreditar=true quando ainda não pontuou nas últimas 24h', async () => {
+    prismaMock.studentProfile.findUnique.mockResolvedValue({ id: 'student-1', userId: 'user-1' });
+    prismaMock.attempt.findMany.mockResolvedValue([]);
+
+    const res = await request(app)
+      .get('/attempts/coins/elegibilidade')
+      .set('Authorization', `Bearer ${tokenFor('user-1')}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.podeCreditar).toBe(true);
+    expect(res.body.pontuadasNaJanela).toBe(0);
+    expect(res.body.limiteDiario).toBe(2);
+  });
+
+  it('podeCreditar=true quando pontuou apenas 1 vez na janela', async () => {
+    prismaMock.studentProfile.findUnique.mockResolvedValue({ id: 'student-1', userId: 'user-1' });
+    prismaMock.attempt.findMany.mockResolvedValue([
+      { updatedAt: new Date() },
+    ]);
+
+    const res = await request(app)
+      .get('/attempts/coins/elegibilidade')
+      .set('Authorization', `Bearer ${tokenFor('user-1')}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.podeCreditar).toBe(true);
+    expect(res.body.pontuadasNaJanela).toBe(1);
+  });
+
+  it('podeCreditar=false com motivo e tempo para reiniciar quando pontuou 2 vezes', async () => {
+    // A pontuação mais antiga foi há 10h; a janela reinicia em ~14h.
+    const dezHorasAtras = new Date(Date.now() - 10 * 60 * 60 * 1000);
+    prismaMock.studentProfile.findUnique.mockResolvedValue({ id: 'student-1', userId: 'user-1' });
+    prismaMock.attempt.findMany.mockResolvedValue([
+      { updatedAt: dezHorasAtras },
+      { updatedAt: new Date() },
+    ]);
+
+    const res = await request(app)
+      .get('/attempts/coins/elegibilidade')
+      .set('Authorization', `Bearer ${tokenFor('user-1')}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.podeCreditar).toBe(false);
+    expect(res.body.motivo).toBe('LIMITE_DIARIO');
+    expect(res.body.pontuadasNaJanela).toBe(2);
+    expect(typeof res.body.reiniciaEm).toBe('string');
+    // Resta ~14h (840 min). Verifica a faixa para não depender do relógio exato.
+    expect(res.body.reiniciaEmMinutos).toBeGreaterThan(800);
+    expect(res.body.reiniciaEmMinutos).toBeLessThanOrEqual(840);
   });
 });
