@@ -1,10 +1,19 @@
 import { createServer } from 'http';
 import { io as createClient, type Socket as ClientSocket } from 'socket.io-client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import jwt from 'jsonwebtoken';
 import { emitChatMessage } from './handlers/chat';
 import { initializeSocket } from './index';
 import { resetIO } from './instance';
 import type { ChatMessagePayload, ChatServer } from './types';
+
+// Chave fictícia, usada somente nestes testes. O handshake autentica por JWT:
+// o cliente envia handshake.auth.token e o middleware identifica pelo `sub`.
+const TEST_SECRET = 'socket-test-secret';
+
+function tokenFor(subject: string) {
+    return jwt.sign({}, TEST_SECRET, { subject, expiresIn: '1h' });
+}
 
 function buildMessage(
     overrides: Partial<ChatMessagePayload> = {},
@@ -25,11 +34,16 @@ function buildMessage(
 }
 
 describe('initializeSocket', () => {
+    beforeEach(() => {
+        vi.stubEnv('JWT_SECRET', TEST_SECRET);
+    });
+
     afterEach(() => {
+        vi.unstubAllEnvs();
         resetIO();
     });
 
-    it('rejects a connection without a user id', async () => {
+    it('rejects a connection without a token', async () => {
         const { url, close } = await createTestServer();
         const client = createClient(url, clientOptions());
 
@@ -45,7 +59,7 @@ describe('initializeSocket', () => {
 
     it('accepts an identified user and joins the matching room', async () => {
         const { io, url, close } = await createTestServer();
-        const client = createClient(url, clientOptions({ userId: 'user-123' }));
+        const client = createClient(url, clientOptions({ token: tokenFor('user-123') }));
 
         try {
             await connect(client);
@@ -62,9 +76,9 @@ describe('initializeSocket', () => {
 
     it('delivers newMsg to the receiver and the sender, but not to third parties', async () => {
         const { io, url, close } = await createTestServer();
-        const recipient = createClient(url, clientOptions({ userId: 'recipient-1' }));
-        const sender = createClient(url, clientOptions({ userId: 'sender-1' }));
-        const otherUser = createClient(url, clientOptions({ userId: 'other-1' }));
+        const recipient = createClient(url, clientOptions({ token: tokenFor('recipient-1') }));
+        const sender = createClient(url, clientOptions({ token: tokenFor('sender-1') }));
+        const otherUser = createClient(url, clientOptions({ token: tokenFor('other-1') }));
 
         try {
             await Promise.all([

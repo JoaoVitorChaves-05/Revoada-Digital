@@ -3,6 +3,7 @@ import type {
   MetricasDashboard,
   DiaFrequencia,
 } from '../types/dashboard.types';
+import { calcularTempoDecorridoSegundos } from './tempoSimulado';
 
 /**
  * Timestamp efetivo de uma `answer`, usado pelas metricas que dependem de data
@@ -60,6 +61,22 @@ export function calcularTaxaAcerto(attempts: Attempt[]): number | null {
   }
   if (totalAnswers === 0) return null;
   return (acertos / totalAnswers) * 100;
+}
+
+export function calcularTempoTotalSimuladosSegundos(
+  attempts: Attempt[],
+): number {
+  return attempts.reduce((total, attempt) => {
+    if (attempt.status !== 'SUBMITTED') return total;
+
+    return (
+      total +
+      (calcularTempoDecorridoSegundos(
+        attempt.startedAt,
+        attempt.submittedAt,
+      ) ?? 0)
+    );
+  }, 0);
 }
 
 /**
@@ -154,6 +171,8 @@ export function derivarMetricas(
   return {
     questoesResolvidas: contarQuestoesResolvidas(attempts),
     taxaAcerto: calcularTaxaAcerto(attempts),
+    tempoTotalSimuladosSegundos:
+      calcularTempoTotalSimuladosSegundos(attempts),
     streakDias: calcularStreak(attempts, agora),
     frequencia7Dias,
     diasComEstudo,

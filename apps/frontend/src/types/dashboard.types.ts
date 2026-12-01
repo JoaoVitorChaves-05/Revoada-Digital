@@ -12,6 +12,7 @@ export interface DiaFrequencia {
 export interface MetricasDashboard {
   questoesResolvidas: number; // R5.2
   taxaAcerto: number | null; // 0..100, null => Estado_Vazio (R6.3)
+  tempoTotalSimuladosSegundos: number;
   streakDias: number; // R8.3
   frequencia7Dias: DiaFrequencia[]; // length 7 (R11.2)
   diasComEstudo: number; // 0..7, resumo "X de 7" (R11.4)
