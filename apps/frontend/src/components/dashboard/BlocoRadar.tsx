@@ -2,26 +2,10 @@ import type { CSSProperties } from 'react';
 import { theme } from '../../utils/colors';
 import { Placeholder } from './Placeholder';
 
-// Bloco "No seu radar" (R14). Componente de apresentacao puro, sem `fetch`
-// (R18.1). Os dois itens — "Revisao recomendada de questoes erradas" (R14.1) e
-// "Seu proximo simulado ENEM" (R14.2) — ainda nao tem dado derivavel nesta
-// fase, por isso sao marcados como Placeholder "em breve". O controle "Montar
-// meu simulado" (R14.3) e um botao real, operavel por teclado e com rotulo
-// textual (R17.1, R17.3); como ainda nao ha destino nesta fase, aciona um
-// callback opcional recebido por prop quando presente.
-
 export interface BlocoRadarProps {
-  /**
-   * Handler opcional do controle "Montar meu simulado". Quando ausente, o botao
-   * permanece funcional/acessivel (foco e teclado) sem efeito colateral — segue
-   * o padrao dos demais blocos desta fase.
-   */
   onMontarSimulado?: () => void;
-  /**
-   * Handler do atalho "Revisao recomendada de questoes erradas". Quando
-   * presente, o item vira um botao que abre a geracao em modo questoes erradas;
-   * quando ausente, permanece como placeholder "em breve".
-   */
+  onVerHistoricoQuestoes?: () => void;
+  onVerSimuladosEmAndamento?: () => void;
   onRevisarErradas?: () => void;
 }
 
@@ -73,6 +57,13 @@ const botaoStyle: CSSProperties = {
   cursor: 'pointer',
 };
 
+const botaoHistoricoStyle: CSSProperties = {
+  ...botaoStyle,
+  border: `1px solid ${theme.accent.primary}`,
+  backgroundColor: theme.background.card,
+  color: theme.accent.primary,
+};
+
 // Estilo do card de revisao quando clicavel: botao que ocupa a largura,
 // mantem a aparencia de card e e operavel por teclado (foco visivel padrao).
 const itemClicavelStyle: CSSProperties = {
@@ -87,7 +78,12 @@ const itemClicavelStyle: CSSProperties = {
   color: 'inherit',
 };
 
-export function BlocoRadar({ onMontarSimulado, onRevisarErradas }: BlocoRadarProps) {
+export function BlocoRadar({
+  onMontarSimulado,
+  onVerHistoricoQuestoes,
+  onVerSimuladosEmAndamento,
+  onRevisarErradas,
+}: BlocoRadarProps) {
   const itemRevisao = (
     <div className="bloco-radar__item">
       <h3 style={itemTituloStyle}>Revisão recomendada de questões erradas</h3>
@@ -96,7 +92,6 @@ export function BlocoRadar({ onMontarSimulado, onRevisarErradas }: BlocoRadarPro
       </p>
     </div>
   );
-
   return (
     <section className="bloco-radar" aria-label="No seu radar" style={secaoStyle}>
       <h2 style={tituloStyle}>No seu radar</h2>
@@ -127,14 +122,32 @@ export function BlocoRadar({ onMontarSimulado, onRevisarErradas }: BlocoRadarPro
         </Placeholder>
       </div>
 
-      <button
-        type="button"
-        className="bloco-radar__montar-simulado"
-        style={botaoStyle}
-        onClick={onMontarSimulado}
-      >
-        Montar meu simulado
-      </button>
+      <div className="bloco-radar__acoes" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
+        <button
+          type="button"
+          className="bloco-radar__historico-questoes"
+          style={botaoHistoricoStyle}
+          onClick={onVerHistoricoQuestoes}
+        >
+          Histórico de Simulados
+        </button>
+        <button
+          type="button"
+          className="bloco-radar__simulados-em-andamento"
+          style={botaoHistoricoStyle}
+          onClick={onVerSimuladosEmAndamento}
+        >
+          Simulados em andamento
+        </button>
+        <button
+          type="button"
+          className="bloco-radar__montar-simulado"
+          style={botaoStyle}
+          onClick={onMontarSimulado}
+        >
+          Montar meu simulado
+        </button>
+      </div>
     </section>
   );
 }

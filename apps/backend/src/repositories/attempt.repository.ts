@@ -61,6 +61,31 @@ export class AttemptRepository {
     });
   }
 
+  async saveAnswer(data: {
+    attemptId: string;
+    questionId: string;
+    selectedAlternativeId: string;
+  }) {
+    return prisma.attemptAnswer.upsert({
+      where: {
+        attemptId_questionId: {
+          attemptId: data.attemptId,
+          questionId: data.questionId,
+        },
+      },
+      create: {
+        ...data,
+        isCorrect: null,
+        answeredAt: new Date(),
+      },
+      update: {
+        selectedAlternativeId: data.selectedAlternativeId,
+        isCorrect: null,
+        answeredAt: new Date(),
+      },
+    });
+  }
+
   /**
    * Executa a entrega da avaliação dentro de uma transação:
    * 1. Registra as respostas individuais em AttemptAnswer.
@@ -83,15 +108,28 @@ export class AttemptRepository {
   }) {
     return prisma.$transaction(async (tx) => {
       // 1. Gravar as respostas do aluno
-      await tx.attemptAnswer.createMany({
-        data: data.answers.map((ans) => ({
-          attemptId: data.attemptId,
-          questionId: ans.questionId,
-          selectedAlternativeId: ans.selectedAlternativeId || null,
-          isCorrect: ans.isCorrect,
-          answeredAt: new Date(),
-        })),
-      });
+      for (const answer of data.answers) {
+        await tx.attemptAnswer.upsert({
+          where: {
+            attemptId_questionId: {
+              attemptId: data.attemptId,
+              questionId: answer.questionId,
+            },
+          },
+          create: {
+            attemptId: data.attemptId,
+            questionId: answer.questionId,
+            selectedAlternativeId: answer.selectedAlternativeId || null,
+            isCorrect: answer.isCorrect,
+            answeredAt: new Date(),
+          },
+          update: {
+            selectedAlternativeId: answer.selectedAlternativeId || null,
+            isCorrect: answer.isCorrect,
+            answeredAt: new Date(),
+          },
+        });
+      }
 
       // 2. Atualizar o registro da tentativa
       const updatedAttempt = await tx.attempt.update({

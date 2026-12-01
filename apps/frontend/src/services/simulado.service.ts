@@ -62,6 +62,17 @@ export interface MockExamQuestionApi {
 export interface AttemptApi {
   id: string;
   status: 'IN_PROGRESS' | 'SUBMITTED' | 'ABANDONED';
+  startedAt: string;
+  submittedAt: string | null;
+  score: number | null;
+  correctAnswers: number | null;
+  totalQuestions: number | null;
+  earnedPoints: number | null;
+  answers: Array<{
+    questionId: string;
+    selectedAlternativeId: string | null;
+    isCorrect: boolean | null;
+  }>;
   mockExam: {
     id: string;
     name: string;
@@ -153,10 +164,27 @@ class SimuladoService {
     return resp.data as { id: string };
   }
 
+  async criarSimuladoComQuestoes(studentId: string, name: string, questionIds: string[]) {
+    const resp = await api.post('/simulados', { studentId, name, questionIds });
+    return resp.data as { id: string };
+  }
+
   // Busca a tentativa com as questoes para responder.
   async getTentativa(attemptId: string): Promise<AttemptApi> {
     const resp = await api.get(`/attempts/${attemptId}`);
     return resp.data as AttemptApi;
+  }
+
+  async salvarResposta(
+    attemptId: string,
+    questionId: string,
+    selectedAlternativeId: string,
+  ) {
+    const resp = await api.put(`/attempts/${attemptId}/answers`, {
+      questionId,
+      selectedAlternativeId,
+    });
+    return resp.data;
   }
 
   // Historico de tentativas do aluno (pelo userId do usuario logado).
