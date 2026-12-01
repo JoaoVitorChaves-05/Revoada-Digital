@@ -10,7 +10,7 @@ export type { UsuarioLogado }
 type LoginProps = {
   onBack: () => void
   onForgot: () => void
-  onLoginSuccess: (user: UsuarioLogado) => void
+  onLoginSuccess: (user: UsuarioLogado, token: string) => void
 }
 
 // Resolve a URL da API conforme o ambiente (dev/producao). Ver utils/apiBase.

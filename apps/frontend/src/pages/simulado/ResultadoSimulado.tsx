@@ -3,6 +3,10 @@ import type { AttemptResult } from '../../types/resultado_simulado.types';
 import { ResultQuestionCard } from '../../components/ResultQuestionCard';
 import { PontosGanhosToast } from '../../components/PontosGanhosToast';
 import { API_BASE_URL } from '../../utils/apiBase';
+import {
+  calcularTempoDecorridoSegundos,
+  formatarTempoSimulado,
+} from '../../utils/tempoSimulado';
 
 interface ResultPageProps {
   attemptId: string;
@@ -38,12 +42,9 @@ export function ResultadoSimulado({ attemptId }: ResultPageProps) {
   if (error) return <div className="p-5 text-red-600">Erro: {error}</div>;
   if (!result) return <div className="p-5">Nenhum resultado encontrado.</div>;
 
-  const formatTime = (seconds: number | null | undefined) => {
-    if (seconds == null) return '--:--';
-    const m = Math.floor(seconds / 60).toString().padStart(2, '0');
-    const s = (seconds % 60).toString().padStart(2, '0');
-    return `${m}:${s}`;
-  };
+  const tempoGasto =
+    result.timeSpentSeconds ??
+    calcularTempoDecorridoSegundos(result.startedAt, result.submittedAt);
 
   return (
     <div style={{ padding: '32px', fontFamily: 'sans-serif', maxWidth: '672px', margin: '0 auto' }}>
@@ -52,7 +53,7 @@ export function ResultadoSimulado({ attemptId }: ResultPageProps) {
       
       <div style={{ backgroundColor: '#f9fafb', border: '1px solid #e5e7eb', padding: '24px', borderRadius: '8px', marginBottom: '32px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <p><strong>Status:</strong> {result.status}</p>
-        <p><strong>Tempo gasto:</strong> {formatTime(result.timeSpentSeconds)}</p>
+        <p><strong>Tempo gasto:</strong> {formatarTempoSimulado(tempoGasto)}</p>
         <p><strong>Acertos:</strong> {result.correctAnswers} de {result.totalQuestions}</p>
         <p><strong>Nota Final:</strong> {result.score ?? 0}</p>
         <p><strong>Pontos Conquistados:</strong> +{result.earnedPoints ?? 0} pts</p>

@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { GerarSimulado } from '../pages/simulado/GerarSimulado';
 import { useAuth } from '../auth/useAuth';
 
@@ -8,10 +8,13 @@ import { useAuth } from '../auth/useAuth';
  */
 export function GerarSimuladoRoute() {
   const navigate = useNavigate();
+  const { state } = useLocation();
   const { usuario } = useAuth();
   return (
     <GerarSimulado
       userId={usuario?.id ?? ''}
+      automatico={state?.automatico === true}
+      subjects={Array.isArray(state?.subjects) ? state.subjects : undefined}
       onBack={() => navigate('/dashboard')}
       onIniciar={(attemptId) => navigate(`/simulado/fazer/${attemptId}`)}
     />

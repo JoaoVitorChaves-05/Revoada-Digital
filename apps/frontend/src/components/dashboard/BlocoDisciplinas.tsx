@@ -1,24 +1,23 @@
 import type { CSSProperties } from 'react';
 import { theme } from '../../utils/colors';
-import { Placeholder } from './Placeholder';
+import type { DesempenhoArea } from '../../types/desempenhoAreas.types';
 
-// Bloco "O que vamos estudar hoje?" (R13). Apresentacao pura (sem fetch, R18.1):
-// a LISTA de disciplinas e estatica/real (R13.1), mas os NUMEROS por disciplina
-// (questoes resolvidas e taxa de acerto) sao Placeholder "em breve" (R13.2),
-// pois a agregacao por disciplina depende de `Question.subject`, nao retornado
-// por `GET /attempts?userId=`. Cada card tem o controle "Estudar" (R13.3) e o
-// bloco exibe o link "Ver disciplinas" (R13.4). Controles com rotulo textual e
-// operaveis por teclado (R17.1, R17.3); cores de `colors.ts` (R16.2).
+// Bloco "O que vamos estudar hoje?" (R13). Os indicadores são derivados das
+// mesmas estatísticas reais por área exibidas no bloco de desempenho.
 
-// As quatro grandes areas do ENEM — lista real/estatica nesta fase (R13.1).
+// As quatro grandes areas do ENEM, na mesma ordem retornada pelo backend.
 const DISCIPLINAS = [
   'Linguagens',
   'Ciências Humanas',
-  'Matemática',
   'Ciências da Natureza',
+  'Matemática',
 ] as const;
 
 export interface BlocoDisciplinasProps {
+  areas: DesempenhoArea[] | null;
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
   /** Handler acionado ao estudar uma disciplina; recebe o nome da disciplina. */
   onEstudar?: (disciplina: string) => void;
   /** Handler acionado pelo link "Ver disciplinas". */
@@ -78,7 +77,7 @@ const numerosStyle: CSSProperties = {
   display: 'flex',
   gap: '0.75rem',
   fontSize: '0.8rem',
-  color: theme.placeholder.text,
+  color: theme.text.subtitle,
 };
 
 const botaoEstudarStyle: CSSProperties = {
@@ -103,7 +102,14 @@ const linkStyle: CSSProperties = {
   cursor: 'pointer',
 };
 
-export function BlocoDisciplinas({ onEstudar, onVerDisciplinas }: BlocoDisciplinasProps) {
+export function BlocoDisciplinas({
+  areas,
+  loading,
+  error,
+  onRetry,
+  onEstudar,
+  onVerDisciplinas,
+}: BlocoDisciplinasProps) {
   return (
     <section className="bloco-disciplinas" aria-label="O que vamos estudar hoje?" style={secaoStyle}>
       <div style={cabecalhoStyle}>
@@ -118,31 +124,58 @@ export function BlocoDisciplinas({ onEstudar, onVerDisciplinas }: BlocoDisciplin
         </button>
       </div>
 
+      {loading ? (
+        <p role="status">Carregando estatísticas por área...</p>
+      ) : error || areas === null ? (
+        <div role="alert">
+          <p>Não foi possível carregar as estatísticas por área.</p>
+          <button type="button" onClick={onRetry}>Tentar novamente</button>
+        </div>
+      ) : null}
+
       <ul className="bloco-disciplinas__lista" style={listaStyle}>
-        {DISCIPLINAS.map((disciplina) => (
-          <li key={disciplina} className="bloco-disciplinas__item" style={cardStyle}>
-            <div>
-              <p style={nomeDisciplinaStyle}>{disciplina}</p>
-              <Placeholder
-                descricaoAcessivel={`Questões resolvidas e taxa de acerto em ${disciplina} estarão disponíveis em breve.`}
-              >
-                <span style={numerosStyle}>
-                  <span>Questões resolvidas</span>
-                  <span>Taxa de acerto</span>
+        {DISCIPLINAS.map((disciplina) => {
+          const area = areas?.find((item) => item.area === disciplina);
+          const indisponivel = loading || error || areas === null;
+          const temDados =
+            !indisponivel &&
+            area !== undefined &&
+            area.questoesResolvidas > 0;
+          const questoes = loading
+            ? 'Carregando...'
+            : error || areas === null
+              ? 'Indisponível'
+              : temDados
+                ? `${area.questoesResolvidas} questões resolvidas`
+                : 'Sem dados';
+          const taxaAcerto = loading
+            ? 'Carregando...'
+            : error || areas === null
+              ? 'Indisponível'
+              : temDados
+                ? `${area.taxaAcerto}% de acerto`
+                : 'Taxa de acerto: --';
+          return (
+            <li key={disciplina} className="bloco-disciplinas__item" style={cardStyle}>
+              <div>
+                <p style={nomeDisciplinaStyle}>{disciplina}</p>
+                <span className="bloco-disciplinas__numeros" style={numerosStyle}>
+                  <span>{questoes}</span>
+                  <span>{taxaAcerto}</span>
                 </span>
-              </Placeholder>
-            </div>
-            <button
-              type="button"
-              className="bloco-disciplinas__estudar"
-              style={botaoEstudarStyle}
-              onClick={onEstudar ? () => onEstudar(disciplina) : undefined}
-              aria-label={`Estudar ${disciplina}`}
-            >
-              Estudar
-            </button>
-          </li>
-        ))}
+              </div>
+              <button
+                type="button"
+                className="bloco-disciplinas__estudar"
+                style={botaoEstudarStyle}
+                onClick={onEstudar ? () => onEstudar(disciplina) : undefined}
+                aria-label={`Estudar ${disciplina}`}
+              >
+                Estudar
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
