@@ -1,5 +1,42 @@
 import { api } from './api';
 
+// Fonte das questões erradas no modo "apenas questões que errei".
+export type FonteErradas = 'LAST' | 'LAST_3' | 'ALL';
+
+// Opções de personalização enviadas ao backend em /simulados/generate.
+// subject/concept/difficulty são filtros livres e combináveis.
+export interface OpcoesGerarSimulado {
+  subject?: string;
+  subjects?: string[];
+  concept?: string;
+  difficulty?: number; // 1=Fácil, 2=Médio, 3=Difícil
+  questionCount?: number;
+  onlyMistakes?: {
+    source: FonteErradas;
+    fillWithOthers: boolean;
+    allowFewer?: boolean;
+  };
+}
+
+// Códigos de negócio devolvidos pelo backend (ver SimuladoError no backend).
+export type SimuladoErroCode =
+  | 'INSUFFICIENT_QUESTIONS'
+  | 'NO_MISTAKES_FOUND'
+  | 'FEW_MISTAKES';
+
+// Erro tipado de geração, para a tela decidir qual aviso mostrar.
+export class SimuladoGeracaoError extends Error {
+  readonly code: SimuladoErroCode;
+  readonly availableCount?: number;
+
+  constructor(code: SimuladoErroCode, message: string, availableCount?: number) {
+    super(message);
+    this.name = 'SimuladoGeracaoError';
+    this.code = code;
+    this.availableCount = availableCount;
+  }
+}
+
 // Tipos do fluxo de simulado (alinhados ao backend).
 export interface AlternativaApi {
   id: string;
@@ -48,13 +85,6 @@ export interface HistoricoItem {
   mockExam: { id: string; name: string };
 }
 
-export interface GerarSimuladoOptions {
-  subject?: string;
-  subjects?: string[];
-  concept?: string;
-  questionCount: number;
-}
-
 class SimuladoService {
   // Descobre o studentId (StudentProfile) a partir do userId logado.
   async getStudentId(userId: string): Promise<string | null> {
@@ -79,10 +109,32 @@ class SimuladoService {
     return Array.from(new Set(conceitos)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }
 
-  // Gera um simulado personalizado, por área ou com questões aleatórias.
-  async gerar(studentId: string, options: GerarSimuladoOptions) {
-    const resp = await api.post('/simulados/generate', { studentId, ...options });
-    return resp.data as { id: string };
+  async gerar(studentId: string, opcoes: OpcoesGerarSimulado) {
+    try {
+      const corpo = {
+        studentId,
+        ...(opcoes.subject ? { subject: opcoes.subject } : {}),
+        ...(opcoes.subjects ? { subjects: opcoes.subjects } : {}),
+        ...(opcoes.concept ? { concept: opcoes.concept } : {}),
+        ...(opcoes.difficulty !== undefined ? { difficulty: opcoes.difficulty } : {}),
+        ...(opcoes.questionCount !== undefined ? { questionCount: opcoes.questionCount } : {}),
+        ...(opcoes.onlyMistakes ? { onlyMistakes: opcoes.onlyMistakes } : {}),
+      };
+      const resp = await api.post('/simulados/generate', corpo);
+      return resp.data as { id: string };
+    } catch (err: unknown) {
+      const data = (err as { response?: { data?: unknown } })?.response?.data as
+        | { code?: SimuladoErroCode; error?: string; availableCount?: number }
+        | undefined;
+      if (data?.code) {
+        throw new SimuladoGeracaoError(
+          data.code,
+          data.error ?? 'Não foi possível gerar o simulado.',
+          data.availableCount,
+        );
+      }
+      throw err;
+    }
   }
 
   // Cria uma tentativa a partir do mockExamId.

@@ -25,6 +25,7 @@ export function DashboardRoute() {
     <Dashboard
       onVerEstatisticas={() => navigate('/desempenho')}
       onVerDisciplinas={() => navigate('/disciplinas')}
+      onRevisarErradas={() => navigate('/simulado/gerar?modo=erradas')}
       onEstudarDisciplina={estudar}
       onMontarSimulado={() => navigate('/simulado/gerar', { state: { automatico: true } })}
     />

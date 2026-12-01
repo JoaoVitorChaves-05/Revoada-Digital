@@ -17,6 +17,12 @@ export interface BlocoRadarProps {
    * o padrao dos demais blocos desta fase.
    */
   onMontarSimulado?: () => void;
+  /**
+   * Handler do atalho "Revisao recomendada de questoes erradas". Quando
+   * presente, o item vira um botao que abre a geracao em modo questoes erradas;
+   * quando ausente, permanece como placeholder "em breve".
+   */
+  onRevisarErradas?: () => void;
 }
 
 const secaoStyle: CSSProperties = {
@@ -67,20 +73,49 @@ const botaoStyle: CSSProperties = {
   cursor: 'pointer',
 };
 
-export function BlocoRadar({ onMontarSimulado }: BlocoRadarProps) {
+// Estilo do card de revisao quando clicavel: botao que ocupa a largura,
+// mantem a aparencia de card e e operavel por teclado (foco visivel padrao).
+const itemClicavelStyle: CSSProperties = {
+  display: 'block',
+  width: '100%',
+  textAlign: 'left',
+  background: 'transparent',
+  border: 'none',
+  padding: 0,
+  cursor: 'pointer',
+  font: 'inherit',
+  color: 'inherit',
+};
+
+export function BlocoRadar({ onMontarSimulado, onRevisarErradas }: BlocoRadarProps) {
+  const itemRevisao = (
+    <div className="bloco-radar__item">
+      <h3 style={itemTituloStyle}>Revisão recomendada de questões erradas</h3>
+      <p style={itemDescricaoStyle}>
+        Revise as questões que você errou para reforçar os pontos fracos.
+      </p>
+    </div>
+  );
+
   return (
     <section className="bloco-radar" aria-label="No seu radar" style={secaoStyle}>
       <h2 style={tituloStyle}>No seu radar</h2>
 
       <div className="bloco-radar__itens" style={itensStyle}>
-        <Placeholder descricaoAcessivel="Revisao recomendada de questoes erradas estara disponivel em breve.">
-          <div className="bloco-radar__item">
-            <h3 style={itemTituloStyle}>Revisão recomendada de questões erradas</h3>
-            <p style={itemDescricaoStyle}>
-              Revise as questões que você errou para reforçar os pontos fracos.
-            </p>
-          </div>
-        </Placeholder>
+        {onRevisarErradas ? (
+          <button
+            type="button"
+            className="bloco-radar__revisar-erradas"
+            style={itemClicavelStyle}
+            onClick={onRevisarErradas}
+          >
+            {itemRevisao}
+          </button>
+        ) : (
+          <Placeholder descricaoAcessivel="Revisao recomendada de questoes erradas estara disponivel em breve.">
+            {itemRevisao}
+          </Placeholder>
+        )}
 
         <Placeholder descricaoAcessivel="Seu proximo simulado ENEM estara disponivel em breve.">
           <div className="bloco-radar__item">

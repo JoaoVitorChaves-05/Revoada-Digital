@@ -41,6 +41,8 @@ export interface DashboardPageProps {
   onMontarSimulado?: () => void;
   /** Navegação do bloco de disciplinas (clique no card "ver disciplinas"). */
   onVerDisciplinas?: () => void;
+  /** Atalho "Revisão recomendada": abre a geração já em modo questões erradas. */
+  onRevisarErradas?: () => void;
   /** Navegação ao clicar em "Estudar" em uma disciplina do bloco. */
   onEstudarDisciplina?: (disciplina: string) => void;
 }
@@ -105,6 +107,7 @@ export function Dashboard({
   onEstudar,
   onMontarSimulado,
   onVerDisciplinas,
+  onRevisarErradas,
   onEstudarDisciplina,
 }: DashboardPageProps) {
   const [metricas, setMetricas] = useState<MetricasDashboard | null>(null);
@@ -261,7 +264,10 @@ export function Dashboard({
           onVerDisciplinas={onVerDisciplinas ?? (() => onNavigate?.('disciplinas'))}
           onEstudar={onEstudar ?? onEstudarDisciplina}
         />
-        <BlocoRadar onMontarSimulado={onMontarSimulado} />
+        <BlocoRadar
+          onRevisarErradas={onRevisarErradas}
+          onMontarSimulado={onMontarSimulado}
+        />
       </div>
 
       <RodapeInstitucional />
