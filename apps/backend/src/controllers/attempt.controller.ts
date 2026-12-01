@@ -1,5 +1,70 @@
 import { Request, Response } from 'express';
 import { attemptService } from '../services/attempt.service';
+import { prisma } from '../lib/prisma';
+
+const LIMITE_DIARIO = 2;
+const JANELA_MS = 24 * 60 * 60 * 1000;
+
+// Informa se o aluno pode creditar coins agora. Quando não pode por limite
+// diário, diz quando a janela reinicia (24h após a tentativa pontuada mais
+// antiga ainda dentro da janela). Mesma regra do creditarCoinsMiddleware.
+export async function getCoinsElegibilidade(req: Request, res: Response) {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      return res.status(401).json({ error: 'Usuário não autenticado.' });
+    }
+
+    const studentProfile = await prisma.studentProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+
+    if (!studentProfile) {
+      return res.status(404).json({ error: 'Perfil de estudante não encontrado para este usuário.' });
+    }
+
+    const desdeInicioJanela = new Date(Date.now() - JANELA_MS);
+    const tentativasPontuadas = await prisma.attempt.findMany({
+      where: {
+        mockExam: { studentId: studentProfile.id },
+        coinsCredited: true,
+        updatedAt: { gte: desdeInicioJanela },
+      },
+      select: { updatedAt: true },
+      orderBy: { updatedAt: 'asc' },
+    });
+
+    if (tentativasPontuadas.length < LIMITE_DIARIO) {
+      return res.status(200).json({
+        podeCreditar: true,
+        pontuadasNaJanela: tentativasPontuadas.length,
+        limiteDiario: LIMITE_DIARIO,
+      });
+    }
+
+    // Já atingiu o limite: a janela reinicia 24h após a pontuação mais antiga.
+    const maisAntiga = tentativasPontuadas[0].updatedAt;
+    const reiniciaEm = new Date(maisAntiga.getTime() + JANELA_MS);
+    const faltaMs = Math.max(0, reiniciaEm.getTime() - Date.now());
+    const faltaMinutos = Math.ceil(faltaMs / 60000);
+
+    return res.status(200).json({
+      podeCreditar: false,
+      motivo: 'LIMITE_DIARIO',
+      mensagem: `Você já creditou coins em ${LIMITE_DIARIO} simulados nas últimas 24 horas.`,
+      pontuadasNaJanela: tentativasPontuadas.length,
+      limiteDiario: LIMITE_DIARIO,
+      reiniciaEm: reiniciaEm.toISOString(),
+      reiniciaEmMinutos: faltaMinutos,
+    });
+  } catch (error: any) {
+    return res.status(500).json({
+      error: 'Erro ao verificar elegibilidade de coins.',
+      details: error instanceof Error ? error.message : 'Erro desconhecido',
+    });
+  }
+}
 
 export async function createAttempt(req: Request, res: Response) {
   try {
