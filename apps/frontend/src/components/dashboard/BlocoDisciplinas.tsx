@@ -5,12 +5,12 @@ import type { DesempenhoArea } from '../../types/desempenhoAreas.types';
 // Bloco "O que vamos estudar hoje?" (R13). Os indicadores são derivados das
 // mesmas estatísticas reais por área exibidas no bloco de desempenho.
 
-// As quatro grandes areas do ENEM — lista real/estatica nesta fase (R13.1).
+// As quatro grandes areas do ENEM, na mesma ordem retornada pelo backend.
 const DISCIPLINAS = [
   'Linguagens',
   'Ciências Humanas',
-  'Matemática',
   'Ciências da Natureza',
+  'Matemática',
 ] as const;
 
 export interface BlocoDisciplinasProps {

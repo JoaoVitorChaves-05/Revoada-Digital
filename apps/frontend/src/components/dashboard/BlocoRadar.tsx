@@ -1,10 +1,12 @@
 import type { CSSProperties } from 'react';
 import { theme } from '../../utils/colors';
+import { Placeholder } from './Placeholder';
 
 export interface BlocoRadarProps {
   onMontarSimulado?: () => void;
   onVerHistoricoQuestoes?: () => void;
   onVerSimuladosEmAndamento?: () => void;
+  onRevisarErradas?: () => void;
 }
 
 const secaoStyle: CSSProperties = {
@@ -25,10 +27,23 @@ const tituloStyle: CSSProperties = {
   color: theme.text.title,
 };
 
-const acoesStyle: CSSProperties = {
+const itensStyle: CSSProperties = {
   display: 'flex',
-  flexWrap: 'wrap',
+  flexDirection: 'column',
   gap: '0.75rem',
+};
+
+const itemTituloStyle: CSSProperties = {
+  margin: '0 0 0.25rem',
+  fontSize: '0.875rem',
+  fontWeight: 600,
+  color: theme.text.subtitle,
+};
+
+const itemDescricaoStyle: CSSProperties = {
+  margin: 0,
+  fontSize: '0.8125rem',
+  color: theme.placeholder.text,
 };
 
 const botaoStyle: CSSProperties = {
@@ -49,16 +64,65 @@ const botaoHistoricoStyle: CSSProperties = {
   color: theme.accent.primary,
 };
 
+// Estilo do card de revisao quando clicavel: botao que ocupa a largura,
+// mantem a aparencia de card e e operavel por teclado (foco visivel padrao).
+const itemClicavelStyle: CSSProperties = {
+  display: 'block',
+  width: '100%',
+  textAlign: 'left',
+  background: 'transparent',
+  border: 'none',
+  padding: 0,
+  cursor: 'pointer',
+  font: 'inherit',
+  color: 'inherit',
+};
+
 export function BlocoRadar({
   onMontarSimulado,
   onVerHistoricoQuestoes,
   onVerSimuladosEmAndamento,
+  onRevisarErradas,
 }: BlocoRadarProps) {
+  const itemRevisao = (
+    <div className="bloco-radar__item">
+      <h3 style={itemTituloStyle}>Revisão recomendada de questões erradas</h3>
+      <p style={itemDescricaoStyle}>
+        Revise as questões que você errou para reforçar os pontos fracos.
+      </p>
+    </div>
+  );
   return (
     <section className="bloco-radar" aria-label="No seu radar" style={secaoStyle}>
       <h2 style={tituloStyle}>No seu radar</h2>
 
-      <div className="bloco-radar__acoes" style={acoesStyle}>
+      <div className="bloco-radar__itens" style={itensStyle}>
+        {onRevisarErradas ? (
+          <button
+            type="button"
+            className="bloco-radar__revisar-erradas"
+            style={itemClicavelStyle}
+            onClick={onRevisarErradas}
+          >
+            {itemRevisao}
+          </button>
+        ) : (
+          <Placeholder descricaoAcessivel="Revisao recomendada de questoes erradas estara disponivel em breve.">
+            {itemRevisao}
+          </Placeholder>
+        )}
+
+        <Placeholder descricaoAcessivel="Seu proximo simulado ENEM estara disponivel em breve.">
+          <div className="bloco-radar__item">
+            <h3 style={itemTituloStyle}>Seu próximo simulado ENEM</h3>
+            <p style={itemDescricaoStyle}>
+              Acompanhe aqui a data do seu próximo simulado completo no formato ENEM.
+            </p>
+          </div>
+        </Placeholder>
+      </div>
+
+      <div className="bloco-radar__acoes" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
         <button
           type="button"
           className="bloco-radar__historico-questoes"

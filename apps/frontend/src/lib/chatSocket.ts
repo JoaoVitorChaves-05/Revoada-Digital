@@ -1,4 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
+import { getAuthToken } from '../auth/token';
 import type {
   ChatMessage,
   SendMessageError,
@@ -34,8 +35,9 @@ let currentUserId: string | null = null;
 
 /**
  * Conecta (ou reusa) um único socket por sessão para o userId informado.
- * Se o userId mudar (troca de usuário de teste), recria a conexão.
- * Identidade provisória (1=a/6=a): o userId vai no handshake.auth.
+ * Se o userId mudar (troca de sessão/login), recria a conexão.
+ * Autenticação por JWT: o token do login vai no handshake.auth.token e é
+ * verificado pelo identityMiddleware do backend.
  */
 export function connectChatSocket(userId: string): ChatSocket {
   if (socket && currentUserId === userId) {
@@ -50,7 +52,7 @@ export function connectChatSocket(userId: string): ChatSocket {
 
   currentUserId = userId;
   socket = io(SOCKET_URL, {
-    auth: { userId },
+    auth: { token: getAuthToken() },
     transports: ['websocket'],
     autoConnect: true,
   });
