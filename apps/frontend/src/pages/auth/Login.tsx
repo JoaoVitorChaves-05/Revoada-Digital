@@ -2,6 +2,7 @@ import iconContainer from '../../assets/icons/icon-container.png';
 import { useState } from 'react'
 import { API_BASE_URL } from '../../utils/apiBase'
 import type { UsuarioLogado } from '../../auth/authStore'
+import { setAuthToken } from '../../auth/token'
 
 // Tipo canonico mora em auth/authStore. Reexportado aqui por compatibilidade.
 export type { UsuarioLogado }
@@ -45,8 +46,12 @@ export function Login({ onBack, onForgot, onLoginSuccess }: LoginProps) {
         }
         throw new Error(data?.message ?? 'Email ou senha inválidos.')
       }
-      // Login sem JWT: a persistencia da sessao (localStorage) e feita pelo
-      // AuthContext via onLoginSuccess; a tela apenas repassa o usuario.
+      // O backend emite o JWT no login; guarda o token para que REST e Socket.IO
+      // autentiquem as próximas requisições. O usuário é persistido pelo
+      // AuthContext via onLoginSuccess.
+      if (data.token) {
+        setAuthToken(data.token)
+      }
       onLoginSuccess(data.user)
     } catch (err: unknown) {
       setErro(err instanceof Error ? err.message : 'Erro ao entrar.')
