@@ -7,6 +7,7 @@ import {
   type AuthContextValue,
   type UsuarioLogado,
 } from './authStore';
+import { clearAuthToken } from './token';
 
 /**
  * Lê o usuário logado do localStorage. Nunca lança: retorna null se ausente,
@@ -56,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignora falhas de storage.
     }
+    clearAuthToken();
     setUsuario(null);
     setToken(null);
   }, []);

@@ -1,16 +1,16 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import { theme } from '../../utils/colors';
 import { Placeholder } from './Placeholder';
-import { sessao } from '../../utils/sessao';
-import { buscarDesempenhoAreas } from '../../utils/desempenhoAreasClient';
 import type { DesempenhoArea } from '../../types/desempenhoAreas.types';
 
-// Bloco "Seu desempenho" por area (R12). Liga-se ao endpoint
-// GET /dashboard/me/desempenho-areas, que retorna as 4 areas do ENEM com a
-// taxa de acerto geral. Enquanto carrega ou em caso de erro, cai no
-// Placeholder "em breve" preservando o layout das 4 barras.
+// Bloco "Seu desempenho" por área (R12). Recebe as áreas carregadas pela página
+// para compartilhar a mesma resposta com o bloco de disciplinas.
 
 export interface BlocoDesempenhoAreasProps {
+  areas: DesempenhoArea[] | null;
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
   /** Acionado ao usar o controle "Ver estatisticas" (R12.4). */
   onVerEstatisticas: () => void;
 }
@@ -92,7 +92,7 @@ const linkStyle: CSSProperties = {
 
 function ListaPlaceholder() {
   return (
-    <Placeholder descricaoAcessivel="Desempenho por área do conhecimento estará disponível em breve.">
+    <Placeholder rotulo="carregando" descricaoAcessivel="Carregando desempenho por área do conhecimento.">
       <ul className="bloco-desempenho-areas__lista" style={listaStyle}>
         {ORDEM_AREAS.map((area) => (
           <li key={area} style={itemStyle}>
@@ -109,24 +109,13 @@ function ListaPlaceholder() {
   );
 }
 
-export function BlocoDesempenhoAreas({ onVerEstatisticas }: BlocoDesempenhoAreasProps) {
-  const [areas, setAreas] = useState<DesempenhoArea[] | null>(null);
-  const [erro, setErro] = useState(false);
-
-  useEffect(() => {
-    let ativo = true;
-    buscarDesempenhoAreas(sessao.getUserId(), sessao.getAuthToken())
-      .then((dados) => {
-        if (ativo) setAreas(dados);
-      })
-      .catch(() => {
-        if (ativo) setErro(true);
-      });
-    return () => {
-      ativo = false;
-    };
-  }, []);
-
+export function BlocoDesempenhoAreas({
+  areas,
+  loading,
+  error,
+  onRetry,
+  onVerEstatisticas,
+}: BlocoDesempenhoAreasProps) {
   // Ordena as areas recebidas na ordem fixa de exibicao.
   const areasOrdenadas =
     areas === null
@@ -141,7 +130,14 @@ export function BlocoDesempenhoAreas({ onVerEstatisticas }: BlocoDesempenhoAreas
       <h2 style={tituloStyle}>Seu desempenho</h2>
       <div style={secaoStyle}>
         <div style={corpoStyle}>
-          {erro || areasOrdenadas === null ? (
+          {loading ? (
+            <ListaPlaceholder />
+          ) : error ? (
+            <div role="alert">
+              <p>Não foi possível carregar o desempenho por área.</p>
+              <button type="button" onClick={onRetry}>Tentar novamente</button>
+            </div>
+          ) : areasOrdenadas === null ? (
             <ListaPlaceholder />
           ) : (
             <ul className="bloco-desempenho-areas__lista" style={listaStyle}>

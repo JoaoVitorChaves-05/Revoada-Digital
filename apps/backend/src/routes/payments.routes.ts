@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { mercadoPagoWebhook } from '../controllers/payments.controller';
+import { createDonation, mercadoPagoWebhook } from '../controllers/payments.controller';
 import {
   createRecharge,
   getRechargeCatalog,
@@ -10,6 +10,7 @@ import { createPaymentSchema } from '../schemas/payment.schema';
 
 const paymentsRouter = Router();
 
+paymentsRouter.post('/donations', createDonation);
 paymentsRouter.get('/catalog', ensureAuthenticated, getRechargeCatalog);
 paymentsRouter.post(
   '/recharge',

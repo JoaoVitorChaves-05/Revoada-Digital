@@ -1,21 +1,24 @@
 import { Request, Response } from 'express';
 import { simuladoGenerationService } from '../services/simulado-generation.service';
-
-function isInsufficientQuestionsError(error: unknown) {
-    return error instanceof Error && error.message === 'Questões insuficientes para gerar o simulado';
-}
+import { SimuladoError } from '../errors/simulado.error';
 
 export async function generateSimulado(req: Request, res: Response) {
     try {
         const simulado = await simuladoGenerationService.generate(req.body);
         return res.status(201).json(simulado);
     } catch (error) {
-        if (isInsufficientQuestionsError(error)) {
-            return res.status(422).json({ error: (error as Error).message });
-            //422 Unprocessable Entity é pra quando a requisição está com a forma certa, 
-            // mas não pode ser processada por uma regra de negócio
+        if (error instanceof SimuladoError) {
+            // Todos os erros de negócio aqui são 422: a requisição está bem-formada,
+            // mas uma regra impede gerar o simulado. O front distingue pelo `code`.
+            return res.status(422).json({
+                code: error.code,
+                error: error.message,
+                // Presente em FEW_MISTAKES: quantas erradas o aluno tem.
+                ...(error.availableCount !== undefined
+                    ? { availableCount: error.availableCount }
+                    : {}),
+            });
         }
-
         return res.status(500).json({ error: 'Erro ao gerar simulado' });
     }
 }

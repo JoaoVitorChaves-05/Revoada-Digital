@@ -1,8 +1,9 @@
 import express from 'express';
 import request from 'supertest';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import jwt from 'jsonwebtoken';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatService } from '../services/chat.service';
-import chatRouter from './chat.routes';
+import { chatRoutes } from './chat.list.routes';
 
 vi.mock('../services/chat.service', () => ({
 	chatService: {
@@ -10,21 +11,44 @@ vi.mock('../services/chat.service', () => ({
 	},
 }));
 
+// Mock do chat.list.service para que o ensureAuthenticated e a rota de
+// histórico possam ser exercitados sem o banco (conversations não é testado
+// aqui, mas o módulo é importado pela rota consolidada).
+vi.mock('../services/chat.list.service', () => ({
+	chatService: {
+		getUserConversations: vi.fn(),
+	},
+}));
+
 function createTestApp() {
 	const app = express();
 
 	app.use(express.json());
-	app.use('/chat', chatRouter);
+	app.use('/chat', chatRoutes);
 
 	return app;
 }
 
+// Chave fictícia, usada somente nestes testes.
+const TEST_SECRET = 'chat-test-secret';
 const currentUserId = '550e8400-e29b-41d4-a716-446655440000';
 const userId = '550e8400-e29b-41d4-a716-446655440001';
+
+function bearerFor(subject: string) {
+	return `Bearer ${jwt.sign({}, TEST_SECRET, {
+		subject,
+		expiresIn: '1h',
+	})}`;
+}
 
 describe('GET /chat/messages/:userId', () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
+		vi.stubEnv('JWT_SECRET', TEST_SECRET);
+	});
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
 	});
 
 	it('retorna 200 com o histórico de mensagens', async () => {
@@ -51,7 +75,7 @@ describe('GET /chat/messages/:userId', () => {
 
 		const response = await request(createTestApp())
 			.get(`/chat/messages/${userId}`)
-			.set('x-user-id', currentUserId);
+			.set('Authorization', bearerFor(currentUserId));
 
 		expect(response.status).toBe(200);
 		expect(response.body.conversationId).toBe('conversa-1');
@@ -77,7 +101,7 @@ describe('GET /chat/messages/:userId', () => {
 
 		const response = await request(createTestApp())
 			.get(`/chat/messages/${userId}`)
-			.set('x-user-id', currentUserId);
+			.set('Authorization', bearerFor(currentUserId));
 
 		expect(response.status).toBe(200);
 		expect(response.body).toEqual({
@@ -87,12 +111,11 @@ describe('GET /chat/messages/:userId', () => {
 		});
 	});
 
-	it('retorna 400 quando o header x-user-id não é enviado', async () => {
+	it('retorna 401 quando o token não é enviado', async () => {
 		const response = await request(createTestApp())
 			.get(`/chat/messages/${userId}`);
 
-		expect(response.status).toBe(400);
-		expect(response.body.error).toBe('Dados inválidos');
+		expect(response.status).toBe(401);
 
 		expect(
 			chatService.getMessageHistory,
@@ -102,7 +125,7 @@ describe('GET /chat/messages/:userId', () => {
 	it('retorna 400 quando o ID da URL é inválido', async () => {
 		const response = await request(createTestApp())
 			.get('/chat/messages/usuario-invalido')
-			.set('x-user-id', currentUserId);
+			.set('Authorization', bearerFor(currentUserId));
 
 		expect(response.status).toBe(400);
 		expect(response.body.error).toBe('Dados inválidos');
@@ -123,7 +146,7 @@ describe('GET /chat/messages/:userId', () => {
 
 		const response = await request(createTestApp())
 			.get(`/chat/messages/${currentUserId}`)
-			.set('x-user-id', currentUserId);
+			.set('Authorization', bearerFor(currentUserId));
 
 		expect(response.status).toBe(400);
 		expect(response.body.error).toBe(
@@ -140,7 +163,7 @@ describe('GET /chat/messages/:userId', () => {
 
 		const response = await request(createTestApp())
 			.get(`/chat/messages/${userId}`)
-			.set('x-user-id', currentUserId);
+			.set('Authorization', bearerFor(currentUserId));
 
 		expect(response.status).toBe(404);
 		expect(response.body.error).toBe(
@@ -157,7 +180,7 @@ describe('GET /chat/messages/:userId', () => {
 
 		const response = await request(createTestApp())
 			.get(`/chat/messages/${userId}`)
-			.set('x-user-id', currentUserId);
+			.set('Authorization', bearerFor(currentUserId));
 
 		expect(response.status).toBe(500);
 		expect(response.body.error).toBe(

@@ -1,5 +1,9 @@
 import { AttemptRepository } from '../repositories/attempt.repository';
-import { CreateAttemptInput, SubmitAttemptInput } from '../schemas/attempt.schema';
+import {
+  CreateAttemptInput,
+  SaveAttemptAnswerInput,
+  SubmitAttemptInput,
+} from '../schemas/attempt.schema';
 import { AttemptStatus } from '@prisma/client';
 
 export class AttemptService {
@@ -15,6 +19,37 @@ export class AttemptService {
       throw new Error('Tentativa não encontrada');
     }
     return attempt;
+  }
+
+  async saveAnswer(attemptId: string, data: SaveAttemptAnswerInput) {
+    const attempt = await this.attemptRepository.findById(attemptId);
+    if (!attempt) {
+      throw new Error('Tentativa não encontrada.');
+    }
+
+    if (attempt.status !== AttemptStatus.IN_PROGRESS) {
+      throw new Error('Esta tentativa já foi finalizada ou cancelada.');
+    }
+
+    const question = attempt.mockExam.questions.find(
+      (mockQuestion) => mockQuestion.questionId === data.questionId,
+    );
+    if (!question) {
+      throw new Error(`A questão ${data.questionId} não faz parte deste simulado.`);
+    }
+
+    const alternative = question.question.alternatives.find(
+      (item) => item.id === data.selectedAlternativeId,
+    );
+    if (!alternative) {
+      throw new Error('A alternativa selecionada não pertence a esta questão.');
+    }
+
+    return this.attemptRepository.saveAnswer({
+      attemptId,
+      questionId: data.questionId,
+      selectedAlternativeId: data.selectedAlternativeId,
+    });
   }
 
   async submitAttempt(attemptId: string, data: SubmitAttemptInput) {
