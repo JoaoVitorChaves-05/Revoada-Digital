@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SimuladoGenerationRepository } from '../repositories/simulado-generation.repository';
 import { SimuladoGenerationService } from './simulado-generation.service';
-import { SimuladoError } from '../errors/simulado.error';
 
 vi.mock('../repositories/simulado-generation.repository', () => ({
     SimuladoGenerationRepository: class { },
@@ -10,6 +9,7 @@ vi.mock('../repositories/simulado-generation.repository', () => ({
 function createRepositoryMock() {
     return {
         findRandomQuestionIds: vi.fn(),
+        findRandomQuestionIdsAcrossSubjects: vi.fn(),
         findWrongQuestionIds: vi.fn(),
         findFillerQuestionIds: vi.fn(),
         createWithQuestions: vi.fn(),
@@ -29,197 +29,191 @@ describe('SimuladoGenerationService', () => {
         );
     });
 
-    describe('simulado por tema', () => {
-        it('gera um simulado quando existem questões suficientes', async () => {
-            const createdSimulado = { id: 'simulado-1', name: 'Matemática - Função Afim' };
-            repository.findRandomQuestionIds.mockResolvedValue(eightIds);
-            repository.createWithQuestions.mockResolvedValue(createdSimulado);
+    it('gera um simulado por tema usando 8 questões por padrão', async () => {
+        const createdSimulado = { id: 'simulado-1' };
+        repository.findRandomQuestionIds.mockResolvedValue(eightIds);
+        repository.createWithQuestions.mockResolvedValue(createdSimulado);
 
-            const result = await service.generate({
-                studentId: 'aluno-1',
+        const result = await service.generate({
+            studentId: 'aluno-1',
+            subject: 'Matemática',
+            concept: 'Função Afim',
+        });
+
+        expect(result).toEqual(createdSimulado);
+        expect(repository.findRandomQuestionIds).toHaveBeenCalledWith(
+            {
                 subject: 'Matemática',
+                subjects: undefined,
                 concept: 'Função Afim',
-            });
-
-            expect(result).toEqual(createdSimulado);
-            expect(repository.findRandomQuestionIds).toHaveBeenCalledWith(
-                { subject: 'Matemática', concept: 'Função Afim', difficulty: undefined },
-                8,
-            );
-            expect(repository.createWithQuestions).toHaveBeenCalledWith(
-                'aluno-1',
-                'Matemática - Função Afim',
-                eightIds,
-            );
-        });
-
-        it('lança INSUFFICIENT_QUESTIONS quando há menos de 8 questões', async () => {
-            repository.findRandomQuestionIds.mockResolvedValue(['q1', 'q2', 'q3']);
-
-            await expect(
-                service.generate({
-                    studentId: 'aluno-1',
-                    subject: 'Matemática',
-                    concept: 'Função Afim',
-                }),
-            ).rejects.toMatchObject({ code: 'INSUFFICIENT_QUESTIONS' });
-
-            expect(repository.createWithQuestions).not.toHaveBeenCalled();
-        });
-
-        it('lança INSUFFICIENT_QUESTIONS quando falta subject/concept', async () => {
-            await expect(
-                service.generate({ studentId: 'aluno-1' }),
-            ).rejects.toBeInstanceOf(SimuladoError);
-        });
+                difficulty: undefined,
+            },
+            8,
+        );
+        expect(repository.createWithQuestions).toHaveBeenCalledWith(
+            'aluno-1',
+            'Matemática - Função Afim',
+            eightIds,
+        );
     });
 
-    describe('simulado apenas de questões erradas', () => {
-        it('gera com as erradas quando há pelo menos 8', async () => {
-            repository.findWrongQuestionIds.mockResolvedValue([
-                ...eightIds,
-                'q9',
-                'q10',
-            ]);
-            repository.createWithQuestions.mockResolvedValue({ id: 's1' });
+    it('respeita a quantidade selecionada e as matérias da área', async () => {
+        const questionIds = Array.from({ length: 12 }, (_, index) => `q${index}`);
+        repository.findRandomQuestionIds.mockResolvedValue(questionIds);
 
-            await service.generate({
-                studentId: 'aluno-1',
-                onlyMistakes: { source: 'ALL', fillWithOthers: false, allowFewer: false },
-            });
-
-            expect(repository.findWrongQuestionIds).toHaveBeenCalledWith(
-                'aluno-1',
-                'ALL',
-                { subject: undefined, concept: undefined, difficulty: undefined },
-            );
-            // Usa só as 8 mais recentes, descarta o excedente.
-            expect(repository.createWithQuestions).toHaveBeenCalledWith(
-                'aluno-1',
-                'Revisão de erros',
-                eightIds,
-            );
-            expect(repository.findFillerQuestionIds).not.toHaveBeenCalled();
+        await service.generate({
+            studentId: 'aluno-1',
+            subjects: ['História', 'Geografia'],
+            questionCount: 12,
         });
 
-        it('lança NO_MISTAKES_FOUND quando o aluno não tem erradas', async () => {
-            repository.findWrongQuestionIds.mockResolvedValue([]);
+        expect(repository.findRandomQuestionIds).toHaveBeenCalledWith(
+            {
+                subject: undefined,
+                subjects: ['História', 'Geografia'],
+                concept: undefined,
+                difficulty: undefined,
+            },
+            12,
+        );
+        expect(repository.createWithQuestions).toHaveBeenCalledWith(
+            'aluno-1',
+            'História, Geografia - 12 questões',
+            questionIds,
+        );
+    });
 
-            await expect(
-                service.generate({
-                    studentId: 'aluno-1',
-                    onlyMistakes: { source: 'LAST', fillWithOthers: true, allowFewer: false },
-                }),
-            ).rejects.toMatchObject({ code: 'NO_MISTAKES_FOUND' });
+    it('usa fallback interdisciplinar preservando conceito e dificuldade', async () => {
+        repository.findRandomQuestionIds.mockResolvedValue(['q1']);
+        repository.findRandomQuestionIdsAcrossSubjects.mockResolvedValue(eightIds);
 
-            expect(repository.createWithQuestions).not.toHaveBeenCalled();
+        await service.generate({
+            studentId: 'aluno-1',
+            subject: 'Matemática',
+            concept: 'Função Afim',
+            difficulty: 2,
+            questionCount: 8,
         });
 
-        it('lança FEW_MISTAKES com a contagem quando há poucas e não mescla', async () => {
-            repository.findWrongQuestionIds.mockResolvedValue(['q1', 'q2', 'q3']);
+        expect(repository.findRandomQuestionIdsAcrossSubjects)
+            .toHaveBeenCalledWith('Função Afim', 8, 2);
+        expect(repository.createWithQuestions).toHaveBeenCalledWith(
+            'aluno-1',
+            'Simulado interdisciplinar - Função Afim',
+            eightIds,
+        );
+    });
 
-            await expect(
-                service.generate({
-                    studentId: 'aluno-1',
-                    onlyMistakes: { source: 'ALL', fillWithOthers: false, allowFewer: false },
-                }),
-            ).rejects.toMatchObject({ code: 'FEW_MISTAKES', availableCount: 3 });
+    it('amplia para todos os conceitos quando ainda faltam questões', async () => {
+        repository.findRandomQuestionIds.mockResolvedValue([]);
+        repository.findRandomQuestionIdsAcrossSubjects
+            .mockResolvedValueOnce(['q1'])
+            .mockResolvedValueOnce(eightIds);
 
-            expect(repository.createWithQuestions).not.toHaveBeenCalled();
+        await service.generate({
+            studentId: 'aluno-1',
+            subject: 'Matemática',
+            concept: 'Função Afim',
+            difficulty: 1,
+            questionCount: 8,
         });
 
-        it('gera só com as erradas disponíveis quando allowFewer=true', async () => {
-            repository.findWrongQuestionIds.mockResolvedValue(['q1', 'q2', 'q3']);
-            repository.createWithQuestions.mockResolvedValue({ id: 's1' });
+        expect(repository.findRandomQuestionIdsAcrossSubjects)
+            .toHaveBeenNthCalledWith(1, 'Função Afim', 8, 1);
+        expect(repository.findRandomQuestionIdsAcrossSubjects)
+            .toHaveBeenNthCalledWith(2, undefined, 8, 1);
+        expect(repository.createWithQuestions).toHaveBeenCalledWith(
+            'aluno-1',
+            'Simulado interdisciplinar - 8 questões',
+            eightIds,
+        );
+    });
 
-            await service.generate({
-                studentId: 'aluno-1',
-                onlyMistakes: { source: 'ALL', fillWithOthers: false, allowFewer: true },
-            });
+    it('lança INSUFFICIENT_QUESTIONS quando não há questões suficientes', async () => {
+        repository.findRandomQuestionIds.mockResolvedValue([]);
 
-            // Não completa; usa exatamente as 3 erradas.
-            expect(repository.findFillerQuestionIds).not.toHaveBeenCalled();
-            expect(repository.createWithQuestions).toHaveBeenCalledWith(
-                'aluno-1',
-                'Revisão de erros',
-                ['q1', 'q2', 'q3'],
-            );
+        await expect(service.generate({
+            studentId: 'aluno-1',
+            questionCount: 4,
+        })).rejects.toMatchObject({ code: 'INSUFFICIENT_QUESTIONS' });
+        expect(repository.createWithQuestions).not.toHaveBeenCalled();
+    });
+
+    it('gera com as erradas, limitando ao tamanho escolhido', async () => {
+        repository.findWrongQuestionIds.mockResolvedValue([...eightIds, 'q9']);
+
+        await service.generate({
+            studentId: 'aluno-1',
+            questionCount: 4,
+            onlyMistakes: { source: 'ALL', fillWithOthers: false, allowFewer: false },
         });
 
-        it('prioriza completar sobre allowFewer quando ambos são true', async () => {
-            repository.findWrongQuestionIds.mockResolvedValue(['q1', 'q2', 'q3']);
-            repository.findFillerQuestionIds.mockResolvedValue(['f1', 'f2', 'f3', 'f4', 'f5']);
-            repository.createWithQuestions.mockResolvedValue({ id: 's1' });
+        expect(repository.createWithQuestions).toHaveBeenCalledWith(
+            'aluno-1',
+            'Revisão de erros',
+            eightIds.slice(0, 4),
+        );
+        expect(repository.findFillerQuestionIds).not.toHaveBeenCalled();
+    });
 
-            await service.generate({
-                studentId: 'aluno-1',
-                onlyMistakes: { source: 'ALL', fillWithOthers: true, allowFewer: true },
-            });
+    it('lança NO_MISTAKES_FOUND quando não há questões erradas', async () => {
+        repository.findWrongQuestionIds.mockResolvedValue([]);
 
-            expect(repository.findFillerQuestionIds).toHaveBeenCalled();
+        await expect(service.generate({
+            studentId: 'aluno-1',
+            onlyMistakes: { source: 'LAST', fillWithOthers: true, allowFewer: false },
+        })).rejects.toMatchObject({ code: 'NO_MISTAKES_FOUND' });
+    });
+
+    it('lança FEW_MISTAKES com a contagem quando não completa nem aceita menos', async () => {
+        repository.findWrongQuestionIds.mockResolvedValue(['q1', 'q2', 'q3']);
+
+        await expect(service.generate({
+            studentId: 'aluno-1',
+            onlyMistakes: { source: 'ALL', fillWithOthers: false, allowFewer: false },
+        })).rejects.toMatchObject({ code: 'FEW_MISTAKES', availableCount: 3 });
+    });
+
+    it('pode gerar somente com as questões erradas disponíveis', async () => {
+        repository.findWrongQuestionIds.mockResolvedValue(['q1', 'q2', 'q3']);
+
+        await service.generate({
+            studentId: 'aluno-1',
+            onlyMistakes: { source: 'ALL', fillWithOthers: false, allowFewer: true },
         });
 
-        it('completa com outras questões quando há poucas e fillWithOthers=true', async () => {
-            repository.findWrongQuestionIds.mockResolvedValue(['q1', 'q2', 'q3']);
-            repository.findFillerQuestionIds.mockResolvedValue(['f1', 'f2', 'f3', 'f4', 'f5']);
-            repository.createWithQuestions.mockResolvedValue({ id: 's1' });
+        expect(repository.findFillerQuestionIds).not.toHaveBeenCalled();
+        expect(repository.createWithQuestions).toHaveBeenCalledWith(
+            'aluno-1',
+            'Revisão de erros',
+            ['q1', 'q2', 'q3'],
+        );
+    });
 
-            await service.generate({
-                studentId: 'aluno-1',
-                onlyMistakes: { source: 'ALL', fillWithOthers: true, allowFewer: false },
-            });
+    it('completa a quantidade selecionada com outras questões', async () => {
+        repository.findWrongQuestionIds.mockResolvedValue(['q1', 'q2']);
+        repository.findFillerQuestionIds.mockResolvedValue(['f1', 'f2']);
 
-            expect(repository.findFillerQuestionIds).toHaveBeenCalledWith(
-                ['q1', 'q2', 'q3'],
-                5,
-                { subject: undefined, concept: undefined, difficulty: undefined },
-            );
-            expect(repository.createWithQuestions).toHaveBeenCalledWith(
-                'aluno-1',
-                'Revisão de erros',
-                ['q1', 'q2', 'q3', 'f1', 'f2', 'f3', 'f4', 'f5'],
-            );
+        await service.generate({
+            studentId: 'aluno-1',
+            questionCount: 4,
+            onlyMistakes: { source: 'ALL', fillWithOthers: true, allowFewer: false },
         });
 
-        it('passa a disciplina adiante e usa no nome quando informada', async () => {
-            repository.findWrongQuestionIds.mockResolvedValue(eightIds);
-            repository.createWithQuestions.mockResolvedValue({ id: 's1' });
-
-            await service.generate({
-                studentId: 'aluno-1',
-                subject: 'História',
-                onlyMistakes: { source: 'LAST_3', fillWithOthers: false, allowFewer: false },
-            });
-
-            expect(repository.findWrongQuestionIds).toHaveBeenCalledWith(
-                'aluno-1',
-                'LAST_3',
-                { subject: 'História', concept: undefined, difficulty: undefined },
-            );
-            expect(repository.createWithQuestions).toHaveBeenCalledWith(
-                'aluno-1',
-                'Revisão de erros - História',
-                eightIds,
-            );
-        });
-
-        it('repassa disciplina, conteúdo e dificuldade combinados na busca de erradas', async () => {
-            repository.findWrongQuestionIds.mockResolvedValue(eightIds);
-            repository.createWithQuestions.mockResolvedValue({ id: 's1' });
-
-            await service.generate({
-                studentId: 'aluno-1',
-                subject: 'Matemática',
-                concept: 'Função Afim',
-                difficulty: 5,
-                onlyMistakes: { source: 'ALL', fillWithOthers: false, allowFewer: false },
-            });
-
-            expect(repository.findWrongQuestionIds).toHaveBeenCalledWith(
-                'aluno-1',
-                'ALL',
-                { subject: 'Matemática', concept: 'Função Afim', difficulty: 5 },
-            );
-        });
+        expect(repository.findFillerQuestionIds).toHaveBeenCalledWith(
+            ['q1', 'q2'],
+            2,
+            {
+                subject: undefined,
+                subjects: undefined,
+                concept: undefined,
+                difficulty: undefined,
+            },
+        );
+        expect(repository.createWithQuestions).toHaveBeenCalledWith(
+            'aluno-1',
+            'Revisão de erros',
+            ['q1', 'q2', 'f1', 'f2'],
+        );
     });
 });

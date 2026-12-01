@@ -11,13 +11,11 @@ type GerarSimuladoProps = {
   userId: string;
   onIniciar: (attemptId: string) => void;
   onBack?: () => void;
-  // Quando true, a tela abre com "apenas questões erradas" já marcado
-  // (atalho vindo do card "Revisão recomendada" da Dashboard).
   iniciarComErradas?: boolean;
+  automatico?: boolean;
+  subjects?: string[];
 };
 
-// O value precisa bater com o nome da materia gravado nas questoes (por extenso,
-// em portugues) — e esse valor que vai para /questions e /simulados/generate.
 const MATERIAS = [
   { value: 'Matemática', label: 'Matemática' },
   { value: 'Língua Portuguesa', label: 'Língua Portuguesa' },
@@ -35,7 +33,6 @@ const MATERIAS = [
   { value: 'Espanhol', label: 'Espanhol' },
 ];
 
-// Dificuldade do banco: 1=Fácil, 2=Médio, 3=Difícil. '' = qualquer.
 const DIFICULDADES = [
   { value: '', label: 'Qualquer dificuldade' },
   { value: '1', label: 'Fácil' },
@@ -49,25 +46,28 @@ const FONTES: { value: FonteErradas; label: string }[] = [
   { value: 'ALL', label: 'Todos os simulados que já fiz' },
 ];
 
-export function GerarSimulado({ userId, onIniciar, onBack, iniciarComErradas = false }: GerarSimuladoProps) {
+export function GerarSimulado({
+  userId,
+  onIniciar,
+  onBack,
+  iniciarComErradas = false,
+  automatico = false,
+  subjects,
+}: GerarSimuladoProps) {
   const [materia, setMateria] = useState('');
   const [concept, setConcept] = useState('');
+  const [quantidadeQuestoes, setQuantidadeQuestoes] = useState('8');
   const [conceitos, setConceitos] = useState<string[]>([]);
   const [carregandoConceitos, setCarregandoConceitos] = useState(false);
   const [dificuldade, setDificuldade] = useState('');
-
-  // Modo "apenas questões erradas".
   const [apenasErradas, setApenasErradas] = useState(iniciarComErradas);
   const [fonte, setFonte] = useState<FonteErradas>('ALL');
-
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  // Aviso de "poucas questões erradas": guarda quantas há para a UI decidir.
   const [poucasErradas, setPoucasErradas] = useState<number | null>(null);
 
-  // Ao trocar a materia, carrega os conceitos disponiveis daquela materia.
   useEffect(() => {
-    if (!materia) {
+    if (automatico || !materia) {
       setConceitos([]);
       setConcept('');
       return;
@@ -81,14 +81,21 @@ export function GerarSimulado({ userId, onIniciar, onBack, iniciarComErradas = f
       .catch(() => { if (ativo) setConceitos([]); })
       .finally(() => { if (ativo) setCarregandoConceitos(false); });
     return () => { ativo = false; };
-  }, [materia]);
+  }, [materia, automatico]);
 
-  // Monta as opções de geração a partir do estado atual do formulário.
-  // No segundo passo do fluxo "poucas erradas", o aluno escolhe completar
-  // (fillWithOthers) ou aceitar menos de 8 (allowFewer).
-  function montarOpcoes(extra: { fillWithOthers?: boolean; allowFewer?: boolean }): OpcoesGerarSimulado {
+  function montarOpcoes(
+    questionCount: number,
+    extra: { fillWithOthers?: boolean; allowFewer?: boolean },
+  ): OpcoesGerarSimulado {
     return {
-      subject: materia || undefined,
+      questionCount,
+      ...(automatico
+        ? subjects?.length
+          ? { subjects }
+          : {}
+        : materia
+          ? { subject: materia }
+          : {}),
       concept: concept || undefined,
       difficulty: dificuldade ? Number(dificuldade) : undefined,
       onlyMistakes: apenasErradas
@@ -104,13 +111,22 @@ export function GerarSimulado({ userId, onIniciar, onBack, iniciarComErradas = f
   async function gerarEComecar(extra: { fillWithOthers?: boolean; allowFewer?: boolean }) {
     setErro(null);
     setPoucasErradas(null);
+    const questionCount = Number(quantidadeQuestoes);
+    if (!Number.isInteger(questionCount) || questionCount < 1 || questionCount > 90) {
+      setErro('Escolha uma quantidade entre 1 e 90 questões.');
+      return;
+    }
+
     setCarregando(true);
     try {
       const studentId = await simuladoService.getStudentId(userId);
       if (!studentId) {
         throw new Error('Apenas alunos podem gerar simulados.');
       }
-      const simulado = await simuladoService.gerar(studentId, montarOpcoes(extra));
+      const simulado = await simuladoService.gerar(
+        studentId,
+        montarOpcoes(questionCount, extra),
+      );
       const tentativa = await simuladoService.criarTentativa(simulado.id);
       onIniciar(tentativa.id);
     } catch (err: unknown) {
@@ -131,7 +147,7 @@ export function GerarSimulado({ userId, onIniciar, onBack, iniciarComErradas = f
         return;
       }
       if (err.code === 'INSUFFICIENT_QUESTIONS') {
-        setErro('Não há questões suficientes para esses filtros (são necessárias 8). Tente outros.');
+        setErro(`Não há questões suficientes para esses filtros (são necessárias ${quantidadeQuestoes}). Tente outros.`);
         return;
       }
     }
@@ -147,9 +163,9 @@ export function GerarSimulado({ userId, onIniciar, onBack, iniciarComErradas = f
     gerarEComecar({});
   }
 
-  // No modo por tema (sem erradas), conceito continua necessário.
-  const conceitoObrigatorio = !apenasErradas;
-  const podeEnviar = !carregando && (apenasErradas || Boolean(concept));
+  const conceitoObrigatorio = !automatico && !apenasErradas;
+  const podeEnviar = !carregando &&
+    (automatico || apenasErradas || Boolean(concept));
 
   return (
     <div className="gerar-simulado-container">
@@ -167,46 +183,77 @@ export function GerarSimulado({ userId, onIniciar, onBack, iniciarComErradas = f
       <main className="gerar-simulado-main">
         <div className="apresentacao">
           <h1>A sua aprovação no ENEM começa praticando.</h1>
-          <p>Personalize seu treino com 8 questões: escolha matéria, conteúdo, dificuldade ou revise seus erros.</p>
+          <p>
+            {automatico
+              ? subjects?.length
+                ? 'Gere um simulado aleatório da área escolhida.'
+                : 'Gere um simulado aleatório com questões de todas as áreas.'
+              : 'Personalize seu treino: escolha matéria, conteúdo, dificuldade ou revise seus erros.'}
+          </p>
         </div>
 
         <div className="configuracao-card">
-          <h2>Personalizar simulado</h2>
+          <h2>{automatico ? 'Gerar Novo Simulado' : 'Personalizar simulado'}</h2>
           <form onSubmit={handleSubmit}>
-            <div className="form-group">
-              <label htmlFor="materia">Matéria</label>
-              <select id="materia" value={materia} onChange={(e) => setMateria(e.target.value)}>
-                <option value="">Todas as matérias</option>
-                {MATERIAS.map((m) => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-              </select>
-            </div>
+            {automatico ? (
+              <p>
+                {subjects?.length
+                  ? `Área selecionada: ${subjects.join(', ')}`
+                  : 'Questões aleatórias de todas as áreas'}
+              </p>
+            ) : (
+              <>
+                <div className="form-group">
+                  <label htmlFor="materia">Matéria</label>
+                  <select id="materia" value={materia} onChange={(e) => setMateria(e.target.value)}>
+                    <option value="">Todas as matérias</option>
+                    {MATERIAS.map((m) => (
+                      <option key={m.value} value={m.value}>{m.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="concept">Conteúdo</label>
+                  <select
+                    id="concept"
+                    value={concept}
+                    onChange={(e) => setConcept(e.target.value)}
+                    required={conceitoObrigatorio}
+                    disabled={!materia || carregandoConceitos}
+                  >
+                    <option value="">
+                      {!materia
+                        ? 'Escolha a matéria primeiro...'
+                        : carregandoConceitos
+                          ? 'Carregando conteúdos...'
+                          : conceitos.length === 0
+                            ? 'Nenhum conteúdo disponível'
+                            : apenasErradas
+                              ? 'Qualquer conteúdo'
+                              : 'Selecione um conteúdo...'}
+                    </option>
+                    {conceitos.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
 
             <div className="form-group">
-              <label htmlFor="concept">Conteúdo</label>
-              <select
-                id="concept"
-                value={concept}
-                onChange={(e) => setConcept(e.target.value)}
-                required={conceitoObrigatorio}
-                disabled={!materia || carregandoConceitos}
-              >
-                <option value="">
-                  {!materia
-                    ? 'Escolha a matéria primeiro...'
-                    : carregandoConceitos
-                      ? 'Carregando conteúdos...'
-                      : conceitos.length === 0
-                        ? 'Nenhum conteúdo disponível'
-                        : apenasErradas
-                          ? 'Qualquer conteúdo'
-                          : 'Selecione um conteúdo...'}
-                </option>
-                {conceitos.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
+              <label htmlFor="question-count">Quantidade de questões (1 a 90)</label>
+              <input
+                id="question-count"
+                name="questionCount"
+                type="number"
+                min={1}
+                max={90}
+                step={1}
+                required
+                value={quantidadeQuestoes}
+                onChange={(event) => setQuantidadeQuestoes(event.target.value)}
+              />
             </div>
 
             <div className="form-group">
@@ -253,7 +300,7 @@ export function GerarSimulado({ userId, onIniciar, onBack, iniciarComErradas = f
               <div className="gerar-simulado-aviso" role="alert">
                 <p>
                   Você tem apenas {poucasErradas} {poucasErradas === 1 ? 'questão errada' : 'questões erradas'} com
-                  esses filtros, menos do que as 8 de um simulado. O que você prefere?
+                  esses filtros, menos do que as {quantidadeQuestoes} de um simulado. O que você prefere?
                 </p>
                 <div className="gerar-simulado-aviso-acoes">
                   <button
@@ -270,7 +317,7 @@ export function GerarSimulado({ userId, onIniciar, onBack, iniciarComErradas = f
                     disabled={carregando}
                     onClick={() => gerarEComecar({ fillWithOthers: true })}
                   >
-                    Completar até 8 com outras questões
+                    Completar até {quantidadeQuestoes} com outras questões
                   </button>
                 </div>
               </div>
@@ -278,7 +325,11 @@ export function GerarSimulado({ userId, onIniciar, onBack, iniciarComErradas = f
 
             {poucasErradas === null && (
               <button type="submit" className="btn-gerar" disabled={!podeEnviar}>
-                {carregando ? 'Gerando...' : 'Começar a Praticar'}
+                {carregando
+                  ? 'Gerando...'
+                  : automatico
+                    ? 'Gerar e iniciar simulado'
+                    : 'Começar a Praticar'}
               </button>
             )}
           </form>

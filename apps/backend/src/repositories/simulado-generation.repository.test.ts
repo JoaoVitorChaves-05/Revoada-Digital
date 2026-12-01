@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '../lib/prisma';
 import { SimuladoGenerationRepository } from './simulado-generation.repository';
 
@@ -54,6 +54,21 @@ describe('SimuladoGenerationRepository.findRandomQuestionIds', () => {
 
         expect(questionFindMany).toHaveBeenCalledWith(
             expect.objectContaining({ where: {} }),
+        );
+    });
+
+    it('filtra por uma lista de matérias', async () => {
+        questionFindMany.mockResolvedValue([{ id: 'q1' }]);
+
+        await repository.findRandomQuestionIds(
+            { subjects: ['Matemática', 'Física'] },
+            8,
+        );
+
+        expect(questionFindMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: { subject: { hasSome: ['Matemática', 'Física'] } },
+            }),
         );
     });
 });
@@ -235,5 +250,48 @@ describe('SimuladoGenerationRepository.findFillerQuestionIds', () => {
         const result = await repository.findFillerQuestionIds([], 2);
 
         expect(result).toHaveLength(2);
+    });
+});
+
+describe('SimuladoGenerationRepository.findRandomQuestionIdsAcrossSubjects', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('distribui o fallback entre matérias e preserva conceito e dificuldade', async () => {
+        const questions = [
+            { id: 'math-1', subject: ['Matemática'] },
+            { id: 'math-2', subject: ['Matemática'] },
+            { id: 'bio-1', subject: ['Biologia'] },
+            { id: 'geo-1', subject: ['Geografia'] },
+        ];
+        questionFindMany.mockResolvedValue(questions);
+
+        const repository = new SimuladoGenerationRepository();
+        const ids = await repository.findRandomQuestionIdsAcrossSubjects(
+            'Função Afim',
+            3,
+            2,
+        );
+        const selectedSubjects = new Set(
+            ids.flatMap(
+                (id) => questions.find((question) => question.id === id)?.subject ?? [],
+            ),
+        );
+
+        expect(ids).toHaveLength(3);
+        expect(selectedSubjects.size).toBeGreaterThan(1);
+        expect(questionFindMany).toHaveBeenCalledWith({
+            where: {
+                concept: { has: 'Função Afim' },
+                difficulty: 2,
+            },
+            select: { id: true, subject: true },
+        });
     });
 });

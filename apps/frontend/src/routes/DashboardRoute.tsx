@@ -4,16 +4,30 @@ import { Dashboard } from '../pages/dashboard/Dashboard';
 /**
  * Wrapper de rota do Dashboard ("Início"). O cabeçalho e o menu de conta
  * navegam sozinhos (HeaderApp/UserMenu); aqui só ligamos as ações internas da
- * página (ver estatísticas, ver disciplinas) à navegação por URL.
+ * página (ver estatísticas, ver disciplinas, estudar) à navegação por URL.
  */
 export function DashboardRoute() {
   const navigate = useNavigate();
+
+  function estudar(disciplina: string) {
+    const materiasPorArea: Record<string, string[]> = {
+      Linguagens: ['Língua Portuguesa', 'Literatura', 'Inglês', 'Espanhol', 'Artes', 'Educação Física'],
+      'Ciências Humanas': ['História', 'Geografia', 'Filosofia', 'Sociologia'],
+      Matemática: ['Matemática'],
+      'Ciências da Natureza': ['Biologia', 'Química', 'Física'],
+    };
+    navigate('/simulado/gerar', {
+      state: { automatico: true, subjects: materiasPorArea[disciplina] },
+    });
+  }
+
   return (
     <Dashboard
       onVerEstatisticas={() => navigate('/desempenho')}
       onVerDisciplinas={() => navigate('/disciplinas')}
       onRevisarErradas={() => navigate('/simulado/gerar?modo=erradas')}
-      onMontarSimulado={() => navigate('/simulado/gerar')}
+      onEstudarDisciplina={estudar}
+      onMontarSimulado={() => navigate('/simulado/gerar', { state: { automatico: true } })}
     />
   );
 }

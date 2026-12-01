@@ -11,6 +11,7 @@ export function HomeRoute() {
     <Home
       onCadastro={() => navigate('/cadastro')}
       onLogin={() => navigate('/login')}
+      onDoar={() => navigate('/doacao')}
     />
   );
 }

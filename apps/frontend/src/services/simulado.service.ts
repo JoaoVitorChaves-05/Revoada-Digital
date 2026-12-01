@@ -7,8 +7,10 @@ export type FonteErradas = 'LAST' | 'LAST_3' | 'ALL';
 // subject/concept/difficulty são filtros livres e combináveis.
 export interface OpcoesGerarSimulado {
   subject?: string;
+  subjects?: string[];
   concept?: string;
   difficulty?: number; // 1=Fácil, 2=Médio, 3=Difícil
+  questionCount?: number;
   onlyMistakes?: {
     source: FonteErradas;
     fillWithOthers: boolean;
@@ -107,17 +109,15 @@ class SimuladoService {
     return Array.from(new Set(conceitos)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }
 
-  // Gera um simulado (8 questoes). Aceita personalizacao: filtros de materia,
-  // conceito e dificuldade, e o modo "apenas questoes erradas".
-  // Em erro de negocio, lanca SimuladoGeracaoError com o code do backend.
   async gerar(studentId: string, opcoes: OpcoesGerarSimulado) {
     try {
       const corpo = {
         studentId,
-        // Envia apenas os filtros preenchidos.
         ...(opcoes.subject ? { subject: opcoes.subject } : {}),
+        ...(opcoes.subjects ? { subjects: opcoes.subjects } : {}),
         ...(opcoes.concept ? { concept: opcoes.concept } : {}),
         ...(opcoes.difficulty !== undefined ? { difficulty: opcoes.difficulty } : {}),
+        ...(opcoes.questionCount !== undefined ? { questionCount: opcoes.questionCount } : {}),
         ...(opcoes.onlyMistakes ? { onlyMistakes: opcoes.onlyMistakes } : {}),
       };
       const resp = await api.post('/simulados/generate', corpo);

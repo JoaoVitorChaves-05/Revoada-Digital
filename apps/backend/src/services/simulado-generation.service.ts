@@ -6,7 +6,7 @@ import {
 import { GenerateSimuladoInput } from '../schemas/simulado-generate.schema';
 import { SimuladoError } from '../errors/simulado.error';
 
-const QUESTIONS_PER_SIMULADO = 8;
+const DEFAULT_QUESTION_COUNT = 8;
 
 export class SimuladoGenerationService {
     constructor(
@@ -14,44 +14,61 @@ export class SimuladoGenerationService {
     ) { }
 
     async generate(data: GenerateSimuladoInput) {
-        const { questionIds, name } = data.onlyMistakes
-            ? await this.selectMistakeQuestions(data)
-            : await this.selectThemeQuestions(data);
-
-        return this.generationRepository.createWithQuestions(
-            data.studentId,
-            name,
-            questionIds,
-        );
-    }
-
-    /**
-     * Seleção por tema (subject + concept) ou geral. Mantém o comportamento
-     * original: busca aleatória e exige o simulado cheio.
-     */
-    private async selectThemeQuestions(data: GenerateSimuladoInput) {
-        // O modelo atual de busca aleatória exige subject e concept.
-        // Simulado "geral" sem tema ainda não é suportado nesta fatia.
-        if (!data.subject || !data.concept) {
-            throw new SimuladoError(
-                'INSUFFICIENT_QUESTIONS',
-                'Questões insuficientes para gerar o simulado',
+        const questionCount = data.questionCount ?? DEFAULT_QUESTION_COUNT;
+        if (data.onlyMistakes) {
+            const { questionIds, name } = await this.selectMistakeQuestions(data, questionCount);
+            return this.generationRepository.createWithQuestions(
+                data.studentId,
+                name,
+                questionIds,
             );
         }
 
-        const questionIds = await this.generationRepository.findRandomQuestionIds(
+        let questionIds = await this.generationRepository.findRandomQuestionIds(
             this.buildFilters(data),
-            QUESTIONS_PER_SIMULADO,
+            questionCount,
         );
+        let usedCrossSubjectFallback = false;
+        let usedAllConceptsFallback = false;
 
-        if (questionIds.length < QUESTIONS_PER_SIMULADO) {
+        if (
+            questionIds.length < questionCount &&
+            (data.subject !== undefined || data.subjects !== undefined)
+        ) {
+            questionIds =
+                await this.generationRepository.findRandomQuestionIdsAcrossSubjects(
+                    data.concept,
+                    questionCount,
+                    data.difficulty,
+                );
+            usedCrossSubjectFallback = true;
+        }
+
+        if (questionIds.length < questionCount && data.concept) {
+            questionIds =
+                await this.generationRepository.findRandomQuestionIdsAcrossSubjects(
+                    undefined,
+                    questionCount,
+                    data.difficulty,
+                );
+            usedAllConceptsFallback = true;
+        }
+
+        if (questionIds.length < questionCount) {
             throw new SimuladoError(
                 'INSUFFICIENT_QUESTIONS',
                 'Questões insuficientes para gerar o simulado',
             );
         }
 
-        return { questionIds, name: `${data.subject} - ${data.concept}` };
+        const materia = usedCrossSubjectFallback
+            ? 'Simulado interdisciplinar'
+            : data.subject ?? data.subjects?.join(', ') ?? 'Todas as áreas';
+        const conceito = usedAllConceptsFallback ? undefined : data.concept;
+        const name = conceito
+            ? `${materia} - ${conceito}`
+            : `${materia} - ${questionCount} questões`;
+        return this.generationRepository.createWithQuestions(data.studentId, name, questionIds);
     }
 
     /**
@@ -62,7 +79,7 @@ export class SimuladoGenerationService {
      * - menos que o tamanho e com mesclar -> completa com outras questões.
      * - tamanho cheio ou mais -> usa as erradas mais recentes, limitado ao tamanho.
      */
-    private async selectMistakeQuestions(data: GenerateSimuladoInput) {
+    private async selectMistakeQuestions(data: GenerateSimuladoInput, questionCount: number) {
         const source: MistakeSource = data.onlyMistakes!.source;
         const fillWithOthers = data.onlyMistakes!.fillWithOthers;
         const allowFewer = data.onlyMistakes!.allowFewer;
@@ -84,10 +101,10 @@ export class SimuladoGenerationService {
 
         let questionIds = mistakeIds;
 
-        if (mistakeIds.length < QUESTIONS_PER_SIMULADO) {
+        if (mistakeIds.length < questionCount) {
             if (fillWithOthers) {
                 // Completa com outras questões até o tamanho cheio.
-                const missing = QUESTIONS_PER_SIMULADO - mistakeIds.length;
+                const missing = questionCount - mistakeIds.length;
                 const fillers = await this.generationRepository.findFillerQuestionIds(
                     mistakeIds,
                     missing,
@@ -98,22 +115,26 @@ export class SimuladoGenerationService {
                 // Nem completar nem aceitar menos: a UI decide o próximo passo.
                 throw new SimuladoError(
                     'FEW_MISTAKES',
-                    'Há poucas questões erradas para um simulado completo',
+                    'Há poucas questões erradas para a quantidade selecionada',
                     mistakeIds.length,
                 );
             }
             // allowFewer=true: mantém só as erradas disponíveis (questionIds = mistakeIds).
         } else {
             // Mais erradas do que cabe: usa as mais recentes até o tamanho.
-            questionIds = mistakeIds.slice(0, QUESTIONS_PER_SIMULADO);
+            questionIds = mistakeIds.slice(0, questionCount);
         }
 
-        return { questionIds, name: this.buildMistakeName(data.subject) };
+        return {
+            questionIds,
+            name: this.buildMistakeName(data.subject ?? data.subjects?.join(', ')),
+        };
     }
 
     private buildFilters(data: GenerateSimuladoInput): QuestionFilters {
         return {
             subject: data.subject,
+            subjects: data.subjects,
             concept: data.concept,
             difficulty: data.difficulty,
         };

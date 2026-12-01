@@ -13,6 +13,9 @@ import mariaClara from '../../assets/idealizadores/maria-clara.jpg';
 import joaoVitor from '../../assets/idealizadores/joao-vitor.jpg';
 import guilhermeSilva from '../../assets/idealizadores/guilherme-silva.jpg';
 import luizaDugois from '../../assets/idealizadores/luiza-dugois.jpg';
+import layzaAriane from '../../assets/idealizadores/layza-ariane.jpeg';
+import gabrielleSuemi from '../../assets/idealizadores/gabrielle-suemi.jpeg';
+import guilhermeMiguel from '../../assets/idealizadores/guilherme-miguel.png';
 // Sem foto ainda (usa iniciais): Guilherme Miguel, Gabrielle Suemi.
 
 type Idealizador = { nome: string; foto?: string };
@@ -22,10 +25,11 @@ const IDEALIZADORES: Idealizador[] = [
   { nome: 'Maria Fernanda Siqueira de Moraes', foto: mariaFernanda },
   { nome: 'Maria Clara Freire Araújo', foto: mariaClara },
   { nome: 'João Vitor Mâncio Chaves', foto: joaoVitor },
-  { nome: 'Guilherme Miguel Spyrides Leite Ferro' },
-  { nome: 'Gabrielle Suemi Iquejiri Alencar' },
+  { nome: 'Guilherme Miguel Spyrides Leite Ferro', foto: guilhermeMiguel },
+  { nome: 'Gabrielle Suemi Iquejiri Alencar', foto: gabrielleSuemi },
   { nome: 'Guilherme Silva do Nascimento', foto: guilhermeSilva },
   { nome: 'Luiza Dugois Silva Alves', foto: luizaDugois },
+  { nome: 'Layza ariane dos santos carvalho', foto:layzaAriane},
 ];
 
 function iniciais(nome: string): string {
@@ -49,7 +53,11 @@ function Card({ nome, foto }: Idealizador) {
 
 const VELOCIDADE = 0.4; // px por frame no auto-giro
 
-export function RoletaIdealizadores() {
+type RoletaIdealizadoresProps = {
+  onDoar: () => void;
+};
+
+export function RoletaIdealizadores({ onDoar }: RoletaIdealizadoresProps) {
   const reducedMotion = useReducedMotion();
   // Lista duplicada para o loop continuo.
   const lista = [...IDEALIZADORES, ...IDEALIZADORES];
@@ -178,6 +186,12 @@ export function RoletaIdealizadores() {
           onClick={() => deslocar('direita')}
         >
           &#8250;
+        </button>
+      </div>
+
+      <div className="roleta__rodape">
+        <button type="button" className="btn btn-primary" onClick={onDoar}>
+          Doar para a Revoada
         </button>
       </div>
     </section>

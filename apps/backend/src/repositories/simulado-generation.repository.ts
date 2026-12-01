@@ -22,6 +22,7 @@ const MISTAKE_SOURCE_LIMIT: Record<MistakeSource, number | undefined> = {
  */
 export interface QuestionFilters {
     subject?: string;
+    subjects?: string[];
     concept?: string;
     difficulty?: number;
 }
@@ -32,12 +33,14 @@ export interface QuestionFilters {
  */
 function buildQuestionWhere(filters: QuestionFilters = {}) {
     const where: {
-        subject?: { has: string };
+        subject?: { has?: string; hasSome?: string[] };
         concept?: { has: string };
         difficulty?: number;
     } = {};
 
-    if (filters.subject) {
+    if (filters.subjects) {
+        where.subject = { hasSome: filters.subjects };
+    } else if (filters.subject) {
         where.subject = { has: filters.subject };
     }
     if (filters.concept) {
@@ -51,7 +54,6 @@ function buildQuestionWhere(filters: QuestionFilters = {}) {
 }
 
 export class SimuladoGenerationRepository {
-    //é query de questoes -> repo diferente só para n atrapalhar fluxo dev
     async findRandomQuestionIds(
         filters: QuestionFilters,
         count: number,
@@ -146,16 +148,63 @@ export class SimuladoGenerationRepository {
         return this.shuffle(ids).slice(0, count);
     }
 
-    private shuffle(items: string[]): string[] {
+    async findRandomQuestionIdsAcrossSubjects(
+        concept: string | undefined,
+        count: number,
+        difficulty?: number,
+    ): Promise<string[]> {
+        const matches = await prisma.question.findMany({
+            where: {
+                ...(concept ? { concept: { has: concept } } : {}),
+                ...(difficulty !== undefined ? { difficulty } : {}),
+            },
+            select: { id: true, subject: true },
+        });
+        const questionsBySubject = new Map<string, string[]>();
+
+        for (const question of matches) {
+            const subjects = question.subject.length > 0
+                ? question.subject
+                : ['Outras'];
+            for (const subject of subjects) {
+                const questionIds = questionsBySubject.get(subject) ?? [];
+                questionIds.push(question.id);
+                questionsBySubject.set(subject, questionIds);
+            }
+        }
+
+        const groups = this.shuffle(
+            Array.from(questionsBySubject.values(), (ids) => this.shuffle(ids)),
+        );
+        const selectedIds: string[] = [];
+        const selected = new Set<string>();
+
+        while (selectedIds.length < count) {
+            let selectedInRound = false;
+            for (const group of groups) {
+                const nextId = group.find((id) => !selected.has(id));
+                if (!nextId) continue;
+
+                selected.add(nextId);
+                selectedIds.push(nextId);
+                selectedInRound = true;
+                if (selectedIds.length === count) break;
+            }
+            if (!selectedInRound) break;
+        }
+
+        return selectedIds;
+    }
+
+    private shuffle<T>(items: T[]): T[] {
         const result = [...items];
-        // Fisher-Yates: percorre de trás pra frente trocando cada posição
-        // com uma posição aleatória anterior (ou ela mesma).
         for (let i = result.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [result[i], result[j]] = [result[j], result[i]];
         }
         return result;
     }
+
     async createWithQuestions(studentId: string, name: string, questionIds: string[]) {
         return prisma.mockExam.create({
             data: {

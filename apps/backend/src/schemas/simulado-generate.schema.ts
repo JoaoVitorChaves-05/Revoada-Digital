@@ -19,14 +19,14 @@ const onlyMistakesSchema = z.object({
 
 export const generateSimuladoSchema = z.object({
     studentId: z.string().trim().min(1, 'ID do aluno é obrigatório'),
-    // Filtros opcionais e livres: podem ser usados em qualquer combinação.
-    // Se a combinação não encontrar questões, o service responde com o
-    // aviso adequado (sem questões / poucas questões) em vez de bloquear aqui.
     subject: z.string().trim().min(1, 'A matéria é obrigatória').optional(),
+    subjects: z.array(z.string().trim().min(1)).min(1).optional(),
     concept: z.string().trim().min(1, 'O conceito é obrigatório').optional(),
     difficulty: z.number().int().positive().optional(),
-    // Quando presente, gera o simulado a partir das questões erradas do aluno.
     onlyMistakes: onlyMistakesSchema.optional(),
+    questionCount: z.number().int().min(1).max(90).optional(),
+}).refine((data) => !(data.subject && data.subjects), {
+    message: 'Informe matéria ou lista de matérias, não ambos',
 });
 
 export type GenerateSimuladoInput = z.infer<typeof generateSimuladoSchema>;

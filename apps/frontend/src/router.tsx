@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { HomeRoute } from './routes/HomeRoute';
+import { DonationRoute } from './routes/DonationRoute';
 import { LoginRoute } from './routes/LoginRoute';
 import { CadastroRoute } from './routes/CadastroRoute';
 import { RedefinirRoute } from './routes/RedefinirRoute';
@@ -30,6 +31,7 @@ import { RotaProtegida } from './auth/RotaProtegida';
 export const router = createBrowserRouter([
   // Rotas públicas
   { path: '/', element: <HomeRoute /> },
+  { path: '/doacao', element: <DonationRoute /> },
   { path: '/login', element: <LoginRoute /> },
   { path: '/cadastro', element: <CadastroRoute /> },
   { path: '/redefinir', element: <RedefinirRoute /> },
