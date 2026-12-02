@@ -22,6 +22,10 @@ export class RewardService {
     }));
   }
 
+  async listRedemptions(userId: string) {
+    return this.rewardRepository.findRedemptionsByUserId(userId);
+  }
+
   async redeem(userId: string, input: RedeemRewardInput) {
     const student = await this.rewardRepository.findStudentByUserId(userId);
     if (!student) {

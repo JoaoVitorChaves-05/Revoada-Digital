@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   getAvailableRewards,
+  getMyRedemptions,
   redeemReward,
   createReward,
   updateReward,
@@ -17,6 +18,7 @@ import {
 const rewardsRouter = Router();
 
 rewardsRouter.get('/catalog', ensureAuthenticated, getAvailableRewards);
+rewardsRouter.get('/redemptions', ensureAuthenticated, getMyRedemptions);
 rewardsRouter.post(
   '/redeem',
   ensureAuthenticated,

@@ -28,6 +28,20 @@ export class RewardRepository {
     });
   }
 
+  // Resgates do aluno (pelo userId logado), do mais recente ao mais antigo.
+  findRedemptionsByUserId(userId: string) {
+    return this.client.redemption.findMany({
+      where: { student: { userId } },
+      select: {
+        id: true,
+        rewardId: true,
+        pointsSpent: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
   findById(id: string) {
     return this.client.reward.findUnique({
       where: { id },
