@@ -1,4 +1,6 @@
 import type { QuestionResult } from '../types/resultado_simulado.types';
+import { TextoComImagem } from './TextoComImagem';
+import './ResultQuestionCard.css';
 
 interface QuestionCardProps {
   question: QuestionResult;
@@ -30,7 +32,10 @@ export function ResultQuestionCard({ question }: QuestionCardProps) {
           {isCorrect ? 'Correta' : notAnswered ? 'Não respondida' : 'Incorreta'}
         </span>
       </div>
-      <p style={{ margin: 0, color: '#374151', lineHeight: 1.5 }}>{question.text}</p>
+      <TextoComImagem
+        conteudo={question.text}
+        className="result-question-text"
+      />
       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
         {question.alternatives.map((alternative, index) => {
           const isSelected = alternative.id === question.selectedAlternativeId;
@@ -53,7 +58,8 @@ export function ResultQuestionCard({ question }: QuestionCardProps) {
                 fontSize: '14px',
               }}
             >
-              <strong>{String.fromCharCode(65 + index)})</strong> {alternative.text}
+              <strong>{String.fromCharCode(65 + index)})</strong>{' '}
+              <TextoComImagem conteudo={alternative.text} />
             </div>
           );
         })}
