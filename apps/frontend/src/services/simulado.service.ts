@@ -80,6 +80,16 @@ export interface AttemptApi {
   };
 }
 
+export interface CoinsElegibilidade {
+  podeCreditar: boolean;
+  motivo?: string;
+  mensagem?: string;
+  pontuadasNaJanela: number;
+  limiteDiario: number;
+  reiniciaEm?: string;
+  reiniciaEmMinutos?: number;
+}
+
 export interface RespostaSubmit {
   questionId: string;
   selectedAlternativeId: string | null;
@@ -185,9 +195,16 @@ class SimuladoService {
   }
 
   // Submete as respostas e recebe o resultado (score, acertos, pontos).
-  async submeter(attemptId: string, answers: RespostaSubmit[]) {
-    const resp = await api.post(`/attempts/${attemptId}/submit`, { answers });
+  // creditarCoins: quando false, o aluno optou por nao creditar coins deste simulado.
+  async submeter(attemptId: string, answers: RespostaSubmit[], creditarCoins = true) {
+    const resp = await api.post(`/attempts/${attemptId}/submit`, { answers, creditarCoins });
     return resp.data;
+  }
+
+  // Verifica se o aluno pode creditar coins agora (limite de 2 por 24h).
+  async verificarElegibilidadeCoins(): Promise<CoinsElegibilidade> {
+    const resp = await api.get('/attempts/coins/elegibilidade');
+    return resp.data as CoinsElegibilidade;
   }
 }
 

@@ -4,6 +4,16 @@ import './FazerSimulado.css';
 import { simuladoService, type AttemptApi } from '../../services/simulado.service';
 import { TextoComImagem } from '../../components/TextoComImagem';
 
+// Transforma minutos restantes num texto amigável (ex: "2 h e 15 min").
+function formatarTempoRestante(minutos: number): string {
+  if (minutos <= 0) return 'menos de 1 minuto';
+  const horas = Math.floor(minutos / 60);
+  const min = minutos % 60;
+  if (horas === 0) return `${min} min`;
+  if (min === 0) return `${horas} h`;
+  return `${horas} h e ${min} min`;
+}
+
 function mensagemErroSalvarResposta(error: unknown): string {
   const fallback = 'Não foi possível salvar sua resposta.';
   if (!isAxiosError<{ error?: unknown; details?: unknown }>(error)) return fallback;
@@ -52,6 +62,12 @@ export function FazerSimulado({ attemptId, onFinalizar, onVoltar }: FazerSimulad
   const [respostas, setRespostas] = useState<Record<string, string>>({});
   const [questoesPuladas, setQuestoesPuladas] = useState<Set<string>>(new Set());
   const [tempoSegundos, setTempoSegundos] = useState(0);
+  // O aluno escolhe se quer creditar os coins deste simulado (padrao: nao).
+  const [creditarCoins, setCreditarCoins] = useState(false);
+  // Mensagem de erro quando o aluno nao pode creditar (limite diario etc).
+  const [erroCoins, setErroCoins] = useState<string | null>(null);
+  // Evita cliques repetidos enquanto consulta a elegibilidade.
+  const [verificandoCoins, setVerificandoCoins] = useState(false);
 
   // Carrega a tentativa (questoes reais) ao montar
   useEffect(() => {
@@ -152,6 +168,36 @@ export function FazerSimulado({ attemptId, onFinalizar, onVoltar }: FazerSimulad
     }
   };
 
+  // Ao marcar a caixa, confirma no backend se o aluno pode creditar coins.
+  // Se nao puder, mostra o motivo (e o tempo para reiniciar) e mantem desmarcada.
+  async function alternarCreditarCoins(marcar: boolean) {
+    if (!marcar) {
+      setCreditarCoins(false);
+      setErroCoins(null);
+      return;
+    }
+    setVerificandoCoins(true);
+    setErroCoins(null);
+    try {
+      const info = await simuladoService.verificarElegibilidadeCoins();
+      if (info.podeCreditar) {
+        setCreditarCoins(true);
+      } else {
+        let msg = info.mensagem || 'Você não pode creditar coins neste simulado.';
+        if (info.reiniciaEmMinutos && info.reiniciaEmMinutos > 0) {
+          msg += ` Você poderá creditar novamente em ${formatarTempoRestante(info.reiniciaEmMinutos)}.`;
+        }
+        setErroCoins(msg);
+        setCreditarCoins(false);
+      }
+    } catch (err: any) {
+      setErroCoins(err?.response?.data?.error || 'Não foi possível verificar se você pode creditar coins.');
+      setCreditarCoins(false);
+    } finally {
+      setVerificandoCoins(false);
+    }
+  }
+
   function handlePular() {
     setQuestoesPuladas((atuais) => new Set(atuais).add(atual.id));
     if (!isUltima) {
@@ -189,7 +235,7 @@ export function FazerSimulado({ attemptId, onFinalizar, onVoltar }: FazerSimulad
         questionId: mq.question.id,
         selectedAlternativeId: respostas[mq.question.id] ?? null,
       }));
-      await simuladoService.submeter(attemptId, answers);
+      await simuladoService.submeter(attemptId, answers, creditarCoins);
       onFinalizar(attemptId);
     } catch (err: any) {
       setErro(err?.response?.data?.error || 'Não foi possível enviar o simulado.');
@@ -241,6 +287,23 @@ export function FazerSimulado({ attemptId, onFinalizar, onVoltar }: FazerSimulad
               );
             })}
           </div>
+
+          {isUltima && (
+            <>
+              <label className="creditar-coins-item">
+                <input
+                  type="checkbox"
+                  checked={creditarCoins}
+                  disabled={enviando || verificandoCoins}
+                  onChange={(e) => alternarCreditarCoins(e.target.checked)}
+                />
+                <span>
+                  {verificandoCoins ? 'Verificando...' : 'Creditar coins da minha tentativa'}
+                </span>
+              </label>
+              {erroCoins && <p className="creditar-coins-erro">{erroCoins}</p>}
+            </>
+          )}
 
           {erro && <p style={{ color: '#b91c1c', marginTop: 10 }}>{erro}</p>}
 
