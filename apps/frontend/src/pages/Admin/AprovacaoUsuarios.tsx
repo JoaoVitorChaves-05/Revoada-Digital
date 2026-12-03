@@ -24,10 +24,20 @@ interface SolicitacaoAprovacao {
 }
 
 interface AprovacaoUsuariosProps {
+  adminId: string;
   onBack?: () => void;
 }
 
-const ADMIN_ID_PADRAO = '550e8400-e29b-41d4-a716-446655440000';
+function obterHeadersAutenticacao() {
+  const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+}
 
 const mockSolicitacoesPendentes: SolicitacaoAprovacao[] = [
   {
@@ -71,13 +81,11 @@ const mockSolicitacoesPendentes: SolicitacaoAprovacao[] = [
   },
 ];
 
-export function AprovacaoUsuarios({ onBack }: AprovacaoUsuariosProps) {
+export function AprovacaoUsuarios({ adminId, onBack }: AprovacaoUsuariosProps) {
   const [solicitacoes, setSolicitacoes] = useState<SolicitacaoAprovacao[]>([]);
   const [carregando, setCarregando] = useState<boolean>(true);
   const [busca, setBusca] = useState<string>('');
   const [filtroPerfil, setFiltroPerfil] = useState<string>('TODOS');
-  const [perfilLogado, setPerfilLogado] = useState<ProfileType>('ADMIN');
-  const [adminId, setAdminId] = useState<string>(ADMIN_ID_PADRAO);
 
   const [solicitacaoEmRejeicao, setSolicitacaoEmRejeicao] = useState<SolicitacaoAprovacao | null>(null);
   const [motivoRejeicao, setMotivoRejeicao] = useState<string>('');
@@ -85,60 +93,34 @@ export function AprovacaoUsuarios({ onBack }: AprovacaoUsuariosProps) {
   const [processandoId, setProcessandoId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null);
 
-  const obterHeadersAutenticacao = () => {
-    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-    return headers;
-  };
-
   useEffect(() => {
-    const usuarioSalvo = localStorage.getItem('usuarioLogado') || localStorage.getItem('user');
-    if (usuarioSalvo) {
-      try {
-        const parsed = JSON.parse(usuarioSalvo);
-        if (parsed.profileType) {
-          setPerfilLogado(parsed.profileType);
-        }
-        if (parsed.id) {
-          setAdminId(parsed.id);
-        }
-      } catch {
-        setPerfilLogado('ADMIN');
-      }
-    }
-  }, []);
-
-  const carregarPendentes = async () => {
-    setCarregando(true);
-    try {
-      const response = await fetch(`${API_BASE_URL}/approvals/pending`, {
+    let ativo = true;
+    void fetch(`${API_BASE_URL}/approvals/pending`, {
         method: 'GET',
         headers: obterHeadersAutenticacao(),
+      })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error('Falha ao buscar cadastros pendentes na API');
+        }
+        return response.json();
+      })
+      .then((dados) => {
+        if (ativo) {
+          setSolicitacoes(Array.isArray(dados) ? dados : mockSolicitacoesPendentes);
+        }
+      })
+      .catch(() => {
+        if (ativo) setSolicitacoes(mockSolicitacoesPendentes);
+      })
+      .finally(() => {
+        if (ativo) setCarregando(false);
       });
 
-      if (!response.ok) {
-        throw new Error('Falha ao buscar cadastros pendentes na API');
-      }
-
-      const dados = await response.json();
-      setSolicitacoes(Array.isArray(dados) ? dados : mockSolicitacoesPendentes);
-    } catch {
-      setSolicitacoes(mockSolicitacoesPendentes);
-    } finally {
-      setCarregando(false);
-    }
-  };
-
-  useEffect(() => {
-    if (perfilLogado === 'ADMIN') {
-      carregarPendentes();
-    }
-  }, [perfilLogado]);
+    return () => {
+      ativo = false;
+    };
+  }, []);
 
   const solicitacoesFiltradas = useMemo(() => {
     return solicitacoes.filter((item) => {
@@ -298,151 +280,121 @@ export function AprovacaoUsuarios({ onBack }: AprovacaoUsuariosProps) {
         </div>
 
         <div className="topbar-acoes">
-          <div className="simulador-perfil">
-            <label htmlFor="select-perfil-teste">Perfil ativo:</label>
-            <select
-              id="select-perfil-teste"
-              value={perfilLogado}
-              onChange={(e) => setPerfilLogado(e.target.value as ProfileType)}
-            >
-              <option value="ADMIN">ADMIN (Autorizado)</option>
-              <option value="STUDENT">STUDENT (Restrito)</option>
-              <option value="TEACHER">TEACHER (Restrito)</option>
-            </select>
-          </div>
           <span className="badge-admin">Painel Administrativo</span>
         </div>
       </header>
 
       <main className="aprovacao-conteudo">
-        {perfilLogado !== 'ADMIN' ? (
-          <section className="acesso-restrito-card">
-            <h1 className="restrito-titulo">Acesso Restrito (403)</h1>
-            <p className="restrito-descricao">
-              Esta área requer o perfil <strong>ADMIN</strong> e autorização válida por token JWT para gerenciar aprovações de cadastros.
+        <section className="aprovacao-cabecalho">
+          <div>
+            <h1 className="aprovacao-titulo">Aprovação de Usuários</h1>
+            <p className="aprovacao-subtitulo">
+              Gerencie os cadastros pendentes da plataforma e aprove ou rejeite solicitações de acesso.
             </p>
+          </div>
+
+          <div className="contador-pendentes">
+            <span className="contador-numero">{solicitacoes.length}</span>
+            <span className="contador-rotulo">
+              {solicitacoes.length === 1 ? 'cadastro pendente' : 'cadastros pendentes'}
+            </span>
+          </div>
+        </section>
+
+        {feedback && (
+          <div className={`alerta-feedback alerta-${feedback.tipo}`} role="status">
+            <span>{feedback.texto}</span>
             <button
               type="button"
-              className="btn-primario-azul"
-              onClick={() => setPerfilLogado('ADMIN')}
+              className="alerta-fechar"
+              onClick={() => setFeedback(null)}
             >
-              Alternar para perfil ADMIN
+              ✕
             </button>
-          </section>
+          </div>
+        )}
+
+        <section className="filtros-card">
+          <div className="campo-busca">
+            <label htmlFor="input-busca">Buscar por nome ou e-mail</label>
+            <input
+              id="input-busca"
+              type="text"
+              placeholder="Ex: Lucas Ferreira ou email@escola.edu.br"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+            />
+          </div>
+
+          <div className="campo-filtro">
+            <label htmlFor="select-filtro-perfil">Filtrar por Perfil</label>
+            <select
+              id="select-filtro-perfil"
+              value={filtroPerfil}
+              onChange={(e) => setFiltroPerfil(e.target.value)}
+            >
+              <option value="TODOS">Todos os perfis</option>
+              <option value="STUDENT">Estudantes</option>
+              <option value="TEACHER">Professores</option>
+              <option value="ADMIN">Administradores</option>
+            </select>
+          </div>
+        </section>
+
+        {carregando ? (
+          <div className="estado-painel">Carregando solicitações pendentes...</div>
+        ) : solicitacoesFiltradas.length === 0 ? (
+          <div className="estado-painel">
+            <h3>Nenhuma solicitação pendente encontrada</h3>
+            <p>Todos os cadastros para o filtro selecionado já foram analisados.</p>
+          </div>
         ) : (
-          <>
-            <section className="aprovacao-cabecalho">
-              <div>
-                <h1 className="aprovacao-titulo">Aprovação de Usuários</h1>
-                <p className="aprovacao-subtitulo">
-                  Gerencie os cadastros pendentes da plataforma e aprove ou rejeite solicitações de acesso.
-                </p>
-              </div>
+          <section className="solicitacoes-lista">
+            {solicitacoesFiltradas.map((solicitacao) => {
+              const estaProcessando = processandoId === solicitacao.id;
+              return (
+                <article key={solicitacao.id} className="solicitacao-card">
+                  <div className="solicitacao-info">
+                    <div className="solicitacao-topo">
+                      <h2 className="usuario-nome">{solicitacao.user.full_name}</h2>
+                      <span
+                        className={`tag-perfil tag-${solicitacao.user.profileType.toLowerCase()}`}
+                      >
+                        {formatarPerfil(solicitacao.user.profileType)}
+                      </span>
+                      <span className="tag-status">Pendente</span>
+                    </div>
 
-              <div className="contador-pendentes">
-                <span className="contador-numero">{solicitacoes.length}</span>
-                <span className="contador-rotulo">
-                  {solicitacoes.length === 1 ? 'cadastro pendente' : 'cadastros pendentes'}
-                </span>
-              </div>
-            </section>
+                    <p className="usuario-email">{solicitacao.user.email}</p>
 
-            {feedback && (
-              <div className={`alerta-feedback alerta-${feedback.tipo}`} role="status">
-                <span>{feedback.texto}</span>
-                <button
-                  type="button"
-                  className="alerta-fechar"
-                  onClick={() => setFeedback(null)}
-                >
-                  ✕
-                </button>
-              </div>
-            )}
+                    <div className="usuario-metadados">
+                      <span>Solicitado em: {formatarData(solicitacao.createdAt)}</span>
+                      <span>ID da Solicitação: {solicitacao.id.slice(0, 8)}</span>
+                    </div>
+                  </div>
 
-            <section className="filtros-card">
-              <div className="campo-busca">
-                <label htmlFor="input-busca">Buscar por nome ou e-mail</label>
-                <input
-                  id="input-busca"
-                  type="text"
-                  placeholder="Ex: Lucas Ferreira ou email@escola.edu.br"
-                  value={busca}
-                  onChange={(e) => setBusca(e.target.value)}
-                />
-              </div>
-
-              <div className="campo-filtro">
-                <label htmlFor="select-filtro-perfil">Filtrar por Perfil</label>
-                <select
-                  id="select-filtro-perfil"
-                  value={filtroPerfil}
-                  onChange={(e) => setFiltroPerfil(e.target.value)}
-                >
-                  <option value="TODOS">Todos os perfis</option>
-                  <option value="STUDENT">Estudantes</option>
-                  <option value="TEACHER">Professores</option>
-                  <option value="ADMIN">Administradores</option>
-                </select>
-              </div>
-            </section>
-
-            {carregando ? (
-              <div className="estado-painel">Carregando solicitações pendentes...</div>
-            ) : solicitacoesFiltradas.length === 0 ? (
-              <div className="estado-painel">
-                <h3>Nenhuma solicitação pendente encontrada</h3>
-                <p>Todos os cadastros para o filtro selecionado já foram analisados.</p>
-              </div>
-            ) : (
-              <section className="solicitacoes-lista">
-                {solicitacoesFiltradas.map((solicitacao) => {
-                  const estaProcessando = processandoId === solicitacao.id;
-                  return (
-                    <article key={solicitacao.id} className="solicitacao-card">
-                      <div className="solicitacao-info">
-                        <div className="solicitacao-topo">
-                          <h2 className="usuario-nome">{solicitacao.user.full_name}</h2>
-                          <span
-                            className={`tag-perfil tag-${solicitacao.user.profileType.toLowerCase()}`}
-                          >
-                            {formatarPerfil(solicitacao.user.profileType)}
-                          </span>
-                          <span className="tag-status">Pendente</span>
-                        </div>
-
-                        <p className="usuario-email">{solicitacao.user.email}</p>
-
-                        <div className="usuario-metadados">
-                          <span>Solicitado em: {formatarData(solicitacao.createdAt)}</span>
-                          <span>ID da Solicitação: {solicitacao.id.slice(0, 8)}</span>
-                        </div>
-                      </div>
-
-                      <div className="solicitacao-botoes">
-                        <button
-                          type="button"
-                          className="btn-rejeitar"
-                          disabled={estaProcessando}
-                          onClick={() => abrirModalRejeicao(solicitacao)}
-                        >
-                          Rejeitar
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-aprovar"
-                          disabled={estaProcessando}
-                          onClick={() => aprovarCadastro(solicitacao)}
-                        >
-                          {estaProcessando ? 'Processando...' : 'Aprovar Cadastro'}
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </section>
-            )}
-          </>
+                  <div className="solicitacao-botoes">
+                    <button
+                      type="button"
+                      className="btn-rejeitar"
+                      disabled={estaProcessando}
+                      onClick={() => abrirModalRejeicao(solicitacao)}
+                    >
+                      Rejeitar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-aprovar"
+                      disabled={estaProcessando}
+                      onClick={() => aprovarCadastro(solicitacao)}
+                    >
+                      {estaProcessando ? 'Processando...' : 'Aprovar Cadastro'}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
         )}
       </main>
 
