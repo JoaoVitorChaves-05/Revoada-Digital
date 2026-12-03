@@ -19,6 +19,7 @@ import { ChatRoute } from './routes/ChatRoute';
 import { RecompensasRoute } from './routes/RecompensasRoute';
 import { MeusResgatesRoute } from './routes/MeusResgatesRoute';
 import { PerfilRoute } from './routes/PerfilRoute';
+import { AprovacaoUsuariosRoute } from './routes/AprovacaoUsuariosRoute';
 import { RotaProtegida } from './auth/RotaProtegida';
 
 /**
@@ -55,6 +56,7 @@ export const router = createBrowserRouter([
       { path: '/recompensas', element: <RecompensasRoute /> },
       { path: '/recompensas/meus-resgates', element: <MeusResgatesRoute /> },
       { path: '/perfil', element: <PerfilRoute /> },
+      { path: '/admin/aprovacoes', element: <AprovacaoUsuariosRoute /> },
     ],
   },
 

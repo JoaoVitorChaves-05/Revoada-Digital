@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, Home, BookOpen, FileText, Users, MessageCircle, Gift, Coins } from 'lucide-react';
+import {
+  Menu,
+  X,
+  Home,
+  BookOpen,
+  FileText,
+  Users,
+  MessageCircle,
+  Gift,
+  Coins,
+  ShieldCheck,
+} from 'lucide-react';
 import iconContainer from '../assets/icons/icon-container.png';
 import { UserMenu } from './UserMenu';
 import { useSaldoCoins } from '../hooks/useSaldoCoins';
@@ -15,13 +26,14 @@ import { useAuth } from '../auth/useAuth';
  * (useLocation). Nao recebe mais props de navegacao nem de usuario: o estado de
  * sessao vem do AuthContext.
  */
-type Aba = 'Início' | 'Disciplinas' | 'Simulados' | 'Comunidade' | 'Chat' | 'Recompensas';
+type Aba = 'Início' | 'Disciplinas' | 'Simulados' | 'Comunidade' | 'Chat' | 'Recompensas' | 'Aprovações';
 
 type ItemMenu = {
   rotulo: Aba;
   icone: React.ReactNode;
   destino: string;
   somenteLogado?: boolean;
+  somenteAdmin?: boolean;
 };
 
 const NAV_ITENS: ItemMenu[] = [
@@ -31,6 +43,12 @@ const NAV_ITENS: ItemMenu[] = [
   { rotulo: 'Comunidade', icone: <Users size={18} />, destino: '/comunidade' },
   { rotulo: 'Chat', icone: <MessageCircle size={18} />, destino: '/chat', somenteLogado: true },
   { rotulo: 'Recompensas', icone: <Gift size={18} />, destino: '/recompensas' },
+  {
+    rotulo: 'Aprovações',
+    icone: <ShieldCheck size={18} />,
+    destino: '/admin/aprovacoes',
+    somenteAdmin: true,
+  },
 ];
 
 /**
@@ -44,13 +62,14 @@ function abaAtivaPorRota(pathname: string): Aba | undefined {
   if (pathname.startsWith('/comunidade')) return 'Comunidade';
   if (pathname.startsWith('/chat')) return 'Chat';
   if (pathname.startsWith('/recompensas')) return 'Recompensas';
+  if (pathname.startsWith('/admin/aprovacoes')) return 'Aprovações';
   return undefined;
 }
 
 export function HeaderApp() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { estaLogado } = useAuth();
+  const { estaLogado, usuario } = useAuth();
   const [aberto, setAberto] = useState(false);
   const { saldo } = useSaldoCoins();
 
@@ -148,6 +167,7 @@ export function HeaderApp() {
           <p className="px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-wide text-slate-400">Navegação</p>
           {NAV_ITENS.map((item) => {
             if (item.somenteLogado && !estaLogado) return null;
+            if (item.somenteAdmin && usuario?.profileType !== 'ADMIN') return null;
             const ativoCls = item.rotulo === ativo ? 'bg-indigo-50 text-indigo-700' : 'text-slate-700 hover:bg-slate-50';
             return (
               <button
