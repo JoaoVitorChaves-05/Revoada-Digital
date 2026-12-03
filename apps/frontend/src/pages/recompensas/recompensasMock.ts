@@ -13,7 +13,9 @@ export const RECOMPENSAS_MOCK: Recompensa[] = [
     etiqueta: 'Ilimitado',
   },
   {
-    id: 'r2',
+    // Id real do reward no backend (ver seed planner-reward.ts). Diferente dos
+    // demais itens (ainda mock), o planner e resgatado de verdade via API.
+    id: '00000000-0000-4000-8000-000000000214',
     nome: 'Planner de estudos digital',
     descricao: 'Organize suas metas e planeje uma rotina de estudos do seu jeito.',
     custo: 300,
