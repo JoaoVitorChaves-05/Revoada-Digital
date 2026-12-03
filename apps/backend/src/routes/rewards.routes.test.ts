@@ -19,6 +19,7 @@ vi.mock('../lib/prisma', () => ({
 vi.mock('../services/reward.service', () => ({
   rewardService: {
     findAvailable: vi.fn(),
+    listRedemptions: vi.fn(),
     redeem: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
@@ -30,6 +31,7 @@ app.use(express.json());
 app.use('/rewards', rewardsRouter);
 
 const findAvailableMock = vi.mocked(rewardService.findAvailable);
+const listRedemptionsMock = vi.mocked(rewardService.listRedemptions);
 const redeemMock = vi.mocked(rewardService.redeem);
 const createMock = vi.mocked(rewardService.create);
 const updateMock = vi.mocked(rewardService.update);
@@ -267,5 +269,51 @@ describe('Rotas de admin de recompensas (POST /rewards e PUT /rewards/:id)', () 
 
     expect(response.status).toBe(400);
     expect(updateMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /rewards/redemptions', () => {
+  let token: string;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubEnv('JWT_SECRET', TEST_SECRET);
+    token = jwt.sign({}, TEST_SECRET, {
+      subject: USER_ID,
+      expiresIn: '1h',
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('retorna os resgates do aluno autenticado', async () => {
+    const redemptions = [
+      {
+        id: 'redemption-1',
+        rewardId: REWARD_ID,
+        pointsSpent: 300,
+        createdAt: new Date('2026-11-08T12:00:00.000Z'),
+      },
+    ];
+    listRedemptionsMock.mockResolvedValue(redemptions);
+
+    const response = await request(app)
+      .get('/rewards/redemptions')
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual([
+      { ...redemptions[0], createdAt: '2026-11-08T12:00:00.000Z' },
+    ]);
+    expect(listRedemptionsMock).toHaveBeenCalledExactlyOnceWith(USER_ID);
+  });
+
+  it('exige autenticação', async () => {
+    const response = await request(app).get('/rewards/redemptions');
+
+    expect(response.status).toBe(401);
+    expect(listRedemptionsMock).not.toHaveBeenCalled();
   });
 });

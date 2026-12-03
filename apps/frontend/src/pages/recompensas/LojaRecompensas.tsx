@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Search,
   Pencil,
@@ -14,6 +14,11 @@ import { HeaderApp } from '../../components/HeaderApp';
 import { RECOMPENSAS_MOCK } from './recompensasMock';
 import type { CategoriaRecompensa, Recompensa } from './recompensa.types';
 import { useSaldoCoins } from '../../hooks/useSaldoCoins';
+import {
+  recompensasService,
+  RecompensaError,
+  PLANNER_REWARD_ID,
+} from '../../services/recompensas.service';
 
 type Props = {
   saldoPontos?: number;
@@ -62,8 +67,57 @@ export function LojaRecompensas({
 
   // Saldo real (Learn-to-Earn). A prop, quando informada, tem prioridade
   // (util para testes/demo); senao busca o saldo do aluno logado.
-  const { saldo } = useSaldoCoins();
+  const { saldo, recarregar: recarregarSaldo } = useSaldoCoins();
   const saldoPontos = saldoPontosProp ?? saldo ?? 0;
+
+  // Estado do planner (unico item integrado ao backend nesta fase).
+  const [plannerResgatado, setPlannerResgatado] = useState(false);
+  const [plannerProcessando, setPlannerProcessando] = useState(false);
+  const [plannerErro, setPlannerErro] = useState<string | null>(null);
+
+  // Ao abrir a tela, descobre se o aluno ja resgatou o planner.
+  useEffect(() => {
+    let ativo = true;
+    recompensasService
+      .listarResgates()
+      .then((resgates) => {
+        if (ativo) {
+          setPlannerResgatado(resgates.some((r) => r.rewardId === PLANNER_REWARD_ID));
+        }
+      })
+      .catch(() => {
+        // Falha ao consultar resgates nao bloqueia a tela; o aluno ainda pode
+        // tentar resgatar (o backend valida de novo).
+      });
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  // Resgata o planner (desconta pontos) e, em sucesso, baixa o PDF.
+  async function resgatarPlanner() {
+    setPlannerErro(null);
+    setPlannerProcessando(true);
+    try {
+      await recompensasService.resgatar(PLANNER_REWARD_ID);
+      setPlannerResgatado(true);
+      recarregarSaldo();
+      recompensasService.baixarPlanner();
+    } catch (err: unknown) {
+      if (err instanceof RecompensaError && err.code === 'INSUFFICIENT_POINTS') {
+        setPlannerErro('Você não tem pontos suficientes para resgatar o planner.');
+      } else {
+        setPlannerErro('Não foi possível resgatar o planner. Tente novamente.');
+      }
+    } finally {
+      setPlannerProcessando(false);
+    }
+  }
+
+  // Ja resgatado: apenas baixa o PDF de novo, sem cobrar.
+  function baixarPlanner() {
+    recompensasService.baixarPlanner();
+  }
 
   const recompensas = useMemo(() => {
     return RECOMPENSAS_MOCK.filter((r) => {
@@ -201,6 +255,7 @@ export function LojaRecompensas({
             const podeResgatar = !esgotado && saldoPontos >= r.custo;
             const faltamPts = r.custo - saldoPontos;
             const saldoApos = saldoPontos - r.custo;
+            const isPlanner = r.id === PLANNER_REWARD_ID;
 
             return (
               <article key={r.id} className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -221,25 +276,70 @@ export function LojaRecompensas({
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={!podeResgatar}
-                  className={`mt-3 w-full rounded-lg px-4 py-2.5 text-sm font-bold transition ${
-                    podeResgatar
-                      ? 'bg-indigo-900 text-white hover:bg-indigo-800'
-                      : 'cursor-not-allowed bg-slate-100 text-slate-400'
-                  }`}
-                >
-                  {esgotado ? 'Indisponível' : podeResgatar ? 'Resgatar recompensa' : `Faltam ${faltamPts} pontos`}
-                </button>
+                {isPlanner ? (
+                  <>
+                    {plannerResgatado ? (
+                      <button
+                        type="button"
+                        onClick={baixarPlanner}
+                        className="mt-3 w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700"
+                      >
+                        Baixar planner
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!podeResgatar || plannerProcessando}
+                        onClick={resgatarPlanner}
+                        className={`mt-3 w-full rounded-lg px-4 py-2.5 text-sm font-bold transition ${
+                          podeResgatar && !plannerProcessando
+                            ? 'bg-indigo-900 text-white hover:bg-indigo-800'
+                            : 'cursor-not-allowed bg-slate-100 text-slate-400'
+                        }`}
+                      >
+                        {plannerProcessando
+                          ? 'Resgatando...'
+                          : podeResgatar
+                            ? 'Resgatar recompensa'
+                            : `Faltam ${faltamPts} pontos`}
+                      </button>
+                    )}
 
-                <p className="mt-2 text-[10px] text-slate-400">
-                  {esgotado
-                    ? 'Aguarde a reposição desta recompensa.'
-                    : podeResgatar
-                      ? `Após o resgate: ${saldoApos.toLocaleString('pt-BR')} pontos no saldo.`
-                      : 'Continue estudando para desbloquear.'}
-                </p>
+                    {plannerErro ? (
+                      <p className="mt-2 text-[10px] font-semibold text-red-500" role="alert">{plannerErro}</p>
+                    ) : (
+                      <p className="mt-2 text-[10px] text-slate-400">
+                        {plannerResgatado
+                          ? 'Planner resgatado. Baixe quantas vezes quiser, sem custo.'
+                          : podeResgatar
+                            ? `Após o resgate: ${saldoApos.toLocaleString('pt-BR')} pontos no saldo.`
+                            : 'Continue estudando para desbloquear.'}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!podeResgatar}
+                      className={`mt-3 w-full rounded-lg px-4 py-2.5 text-sm font-bold transition ${
+                        podeResgatar
+                          ? 'bg-indigo-900 text-white hover:bg-indigo-800'
+                          : 'cursor-not-allowed bg-slate-100 text-slate-400'
+                      }`}
+                    >
+                      {esgotado ? 'Indisponível' : podeResgatar ? 'Resgatar recompensa' : `Faltam ${faltamPts} pontos`}
+                    </button>
+
+                    <p className="mt-2 text-[10px] text-slate-400">
+                      {esgotado
+                        ? 'Aguarde a reposição desta recompensa.'
+                        : podeResgatar
+                          ? `Após o resgate: ${saldoApos.toLocaleString('pt-BR')} pontos no saldo.`
+                          : 'Continue estudando para desbloquear.'}
+                    </p>
+                  </>
+                )}
               </article>
             );
           })}
