@@ -12,6 +12,7 @@ import type { UsuarioLogado } from '../../auth/authStore';
 //  - useCreateReply: usado pelo formulario de resposta (nao exercitado aqui).
 //  - useDeletePost: usado pelo DeletePostButton; deletePost(id): Promise<boolean>.
 const deletePostMock = vi.fn<(id: string) => Promise<boolean>>();
+const deleteReplyMock = vi.fn<(replyId: string) => Promise<boolean>>();
 const refetchMock = vi.fn();
 const createReplyMock = vi.fn();
 let deleteState: { loading: boolean; error: string | null };
@@ -33,6 +34,11 @@ vi.mock('../../hooks/useForum', () => ({
     deletePost: deletePostMock,
     loading: deleteState.loading,
     error: deleteState.error,
+  }),
+  useDeleteReply: () => ({
+    deleteReply: deleteReplyMock,
+    loading: false,
+    error: null,
   }),
 }));
 
@@ -90,6 +96,7 @@ const confirmButton = () => screen.getByRole('button', { name: 'Excluir' });
 describe('PostDetalhe - exclusao de post', () => {
   beforeEach(() => {
     deletePostMock.mockReset();
+    deleteReplyMock.mockReset();
     refetchMock.mockReset();
     createReplyMock.mockReset();
     deleteState = { loading: false, error: null };
@@ -139,6 +146,33 @@ describe('PostDetalhe - exclusao de post', () => {
     postState = makePost({ authorId: 'author-1' });
     renderDetalhe();
     expect(deleteControl()).toBeNull();
+  });
+
+  it('permite ao administrador remover respostas de outras pessoas', async () => {
+    const reply = {
+      id: 'reply-1',
+      forumId: 'post-1',
+      authorId: 'author-1',
+      replyContent: 'Resposta da comunidade',
+      createdAt: '2024-01-01T00:00:00.000Z',
+      updatedAt: '2024-01-01T00:00:00.000Z',
+      author: {
+        id: 'author-1',
+        full_name: 'Autor da Resposta',
+        profileType: 'STUDENT' as const,
+      },
+    };
+    deleteReplyMock.mockResolvedValue(true);
+    postState = makePost({ replies: [reply] });
+    seedSessao({ id: 'admin-1', profileType: 'ADMIN' });
+    renderDetalhe();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Excluir resposta' }));
+    fireEvent.click(confirmButton());
+
+    await waitFor(() => expect(deleteReplyMock).toHaveBeenCalledWith('reply-1'));
+    expect(refetchMock).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText('Resposta da comunidade')).toBeNull());
   });
 
   // Requirements: 6.5 - confirmar a exclusao com sucesso volta para a lista.
