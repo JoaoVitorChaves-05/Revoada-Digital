@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { forumService } from '../services/forum.service';
+import { ForumAuthorizationError, forumService } from '../services/forum.service';
 import { listForumPostsSchema } from '../schemas/forum.schema';
 
 function getParam(req: Request, name: string) {
@@ -12,6 +12,10 @@ function isNotFoundError(error: unknown) {
 		error.message === 'Postagem não encontrada' ||
 		error.message === 'Resposta não encontrada'
 	);
+}
+
+function isForbiddenError(error: unknown) {
+	return error instanceof ForumAuthorizationError;
 }
 
 export async function listPosts(req: Request, res: Response) {
@@ -66,13 +70,20 @@ export async function updatePost(req: Request, res: Response) {
 }
 
 export async function deletePost(req: Request, res: Response) {
+	const userId = req.user?.id;
+	if (!userId) return res.status(401).json({ error: 'Usuário não autenticado' });
+
 	try {
-		await forumService.deletePost(getParam(req, 'id'));
+		await forumService.deletePost(getParam(req, 'id'), userId);
 		return res.status(204).send();
 	} catch (error) {
-		return isNotFoundError(error)
-			? res.status(404).json({ error: 'Postagem não encontrada' })
-			: res.status(500).json({ error: 'Erro ao remover postagem' });
+		if (isNotFoundError(error)) {
+			return res.status(404).json({ error: 'Postagem não encontrada' });
+		}
+		if (isForbiddenError(error)) {
+			return res.status(403).json({ error: error.message });
+		}
+		return res.status(500).json({ error: 'Erro ao remover postagem' });
 	}
 }
 
@@ -111,12 +122,23 @@ export async function updateReply(req: Request, res: Response) {
 }
 
 export async function deleteReply(req: Request, res: Response) {
+	const userId = req.user?.id;
+	if (!userId) return res.status(401).json({ error: 'Usuário não autenticado' });
+
 	try {
-		await forumService.deleteReply(getParam(req, 'postId'), getParam(req, 'id'));
+		await forumService.deleteReply(
+			getParam(req, 'postId'),
+			getParam(req, 'id'),
+			userId,
+		);
 		return res.status(204).send();
 	} catch (error) {
-		return isNotFoundError(error)
-			? res.status(404).json({ error: 'Resposta não encontrada' })
-			: res.status(500).json({ error: 'Erro ao remover resposta' });
+		if (isNotFoundError(error)) {
+			return res.status(404).json({ error: 'Resposta não encontrada' });
+		}
+		if (isForbiddenError(error)) {
+			return res.status(403).json({ error: error.message });
+		}
+		return res.status(500).json({ error: 'Erro ao remover resposta' });
 	}
 }

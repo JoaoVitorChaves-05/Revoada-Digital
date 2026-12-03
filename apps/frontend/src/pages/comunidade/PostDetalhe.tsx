@@ -20,6 +20,7 @@ import { SUBJECT_LABELS, PROFILE_LABELS } from '../../types/forum.types';
 import type { ForumReply } from '../../types/forum.types';
 import { HeaderApp } from '../../components/HeaderApp';
 import { DeletePostButton } from '../../components/DeletePostButton';
+import { DeleteReplyButton } from '../../components/DeleteReplyButton';
 import { useAuth } from '../../auth/useAuth';
 
 export function PostDetalhe() {
@@ -304,6 +305,20 @@ export function PostDetalhe() {
                             {formatDate(reply.createdAt)}
                           </small>
                         </div>
+                        <DeleteReplyButton
+                          postId={postId}
+                          reply={reply}
+                          userId={userId}
+                          userProfileType={userProfileType}
+                          onDeleted={() => {
+                            setLocalReplies((current) =>
+                              current.filter((item) => item.id !== reply.id),
+                            );
+                            void refetch();
+                          }}
+                          className={`${iconButton} h-5 w-5 text-red-500 hover:bg-red-50 hover:text-red-600`}
+                          iconSize={11}
+                        />
                         <button className={`${iconButton} h-5 w-5`}>
                           <Ellipsis size={11} />
                         </button>
