@@ -1,12 +1,23 @@
 import express from 'express';
 import request from 'supertest';
+import jwt from 'jsonwebtoken';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import forumRouter from './forum.routes';
-import { forumService } from '../services/forum.service';
+import { ForumAuthorizationError, forumService } from '../services/forum.service';
+
+const JWT_SECRET_TEST = 'chave-jwt-apenas-para-testes';
 
 vi.mock('../services/forum.service', () => ({
+	ForumAuthorizationError: class ForumAuthorizationError extends Error {
+		constructor() {
+			super('Você não tem permissão para excluir este conteúdo');
+			this.name = 'ForumAuthorizationError';
+		}
+	},
 	forumService: {
 		listPosts: vi.fn(),
+		deletePost: vi.fn(),
+		deleteReply: vi.fn(),
 	},
 }));
 
@@ -32,6 +43,102 @@ describe('GET /forum/posts', () => {
 		expect(response.body).toEqual([]);
 		expect(forumService.listPosts).toHaveBeenCalledWith({
 			page: 1,
+		});
+	});
+
+	describe('DELETE /forum/posts/:id', () => {
+		beforeEach(() => {
+			vi.resetAllMocks();
+			vi.stubEnv('JWT_SECRET', JWT_SECRET_TEST);
+		});
+
+		it('exige autenticação', async () => {
+			const response = await request(createTestApp()).delete('/forum/posts/post-1');
+
+			expect(response.status).toBe(401);
+			expect(forumService.deletePost).not.toHaveBeenCalled();
+		});
+
+		it('passa a identidade do JWT ao serviço', async () => {
+			const token = jwt.sign({}, JWT_SECRET_TEST, { subject: 'admin-1', expiresIn: '1h' });
+			vi.mocked(forumService.deletePost).mockResolvedValue({
+				id: 'post-1',
+				authorId: 'author-1',
+				title: 'Post de teste',
+				content: 'Conteúdo de teste',
+				subject: 'MATH',
+				createdAt: new Date(),
+				updatedAt: new Date(),
+			});
+
+			const response = await request(createTestApp())
+				.delete('/forum/posts/post-1')
+				.set('Authorization', `Bearer ${token}`);
+
+			expect(response.status).toBe(204);
+			expect(forumService.deletePost).toHaveBeenCalledWith('post-1', 'admin-1');
+		});
+
+		it('retorna 403 quando o serviço nega a permissão', async () => {
+			const token = jwt.sign({}, JWT_SECRET_TEST, { subject: 'student-1', expiresIn: '1h' });
+			vi.mocked(forumService.deletePost).mockRejectedValue(new ForumAuthorizationError());
+
+			const response = await request(createTestApp())
+				.delete('/forum/posts/post-1')
+				.set('Authorization', `Bearer ${token}`);
+
+			expect(response.status).toBe(403);
+			expect(response.body.error).toBe('Você não tem permissão para excluir este conteúdo');
+		});
+	});
+
+	describe('DELETE /forum/posts/:postId/replies/:id', () => {
+		beforeEach(() => {
+			vi.resetAllMocks();
+			vi.stubEnv('JWT_SECRET', JWT_SECRET_TEST);
+		});
+
+		it('exige autenticação', async () => {
+			const response = await request(createTestApp())
+				.delete('/forum/posts/post-1/replies/reply-1');
+
+			expect(response.status).toBe(401);
+			expect(forumService.deleteReply).not.toHaveBeenCalled();
+		});
+
+		it('passa a identidade do JWT ao serviço', async () => {
+			const token = jwt.sign({}, JWT_SECRET_TEST, { subject: 'admin-1', expiresIn: '1h' });
+			vi.mocked(forumService.deleteReply).mockResolvedValue({
+				id: 'reply-1',
+				forumId: 'post-1',
+				authorId: 'author-1',
+				replyContent: 'Resposta de teste',
+				createdAt: new Date(),
+				updatedAt: new Date(),
+			});
+
+			const response = await request(createTestApp())
+				.delete('/forum/posts/post-1/replies/reply-1')
+				.set('Authorization', `Bearer ${token}`);
+
+			expect(response.status).toBe(204);
+			expect(forumService.deleteReply).toHaveBeenCalledWith(
+				'post-1',
+				'reply-1',
+				'admin-1',
+			);
+		});
+
+		it('retorna 403 quando o serviço nega a permissão', async () => {
+			const token = jwt.sign({}, JWT_SECRET_TEST, { subject: 'student-1', expiresIn: '1h' });
+			vi.mocked(forumService.deleteReply).mockRejectedValue(new ForumAuthorizationError());
+
+			const response = await request(createTestApp())
+				.delete('/forum/posts/post-1/replies/reply-1')
+				.set('Authorization', `Bearer ${token}`);
+
+			expect(response.status).toBe(403);
+			expect(response.body.error).toBe('Você não tem permissão para excluir este conteúdo');
 		});
 	});
 

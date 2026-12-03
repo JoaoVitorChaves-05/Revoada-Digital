@@ -7,6 +7,29 @@ import type {
   CreateForumReplyDTO,
 } from '../types/forum.types';
 
+function getApiErrorMessage(error: unknown, fallback: string): string {
+  if (typeof error !== 'object' || error === null || !('response' in error)) {
+    return fallback;
+  }
+
+  const response = error.response;
+  if (typeof response !== 'object' || response === null || !('data' in response)) {
+    return fallback;
+  }
+
+  const data = response.data;
+  if (
+    typeof data === 'object' &&
+    data !== null &&
+    'error' in data &&
+    typeof data.error === 'string'
+  ) {
+    return data.error;
+  }
+
+  return fallback;
+}
+
 export function useForumPosts() {
   const [posts, setPosts] = useState<ForumPost[]>([]);
   const [loading, setLoading] = useState(true);
@@ -125,4 +148,26 @@ export function useDeletePost() {
   };
 
   return { deletePost, loading, error };
+}
+
+export function useDeleteReply(postId: string) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const deleteReply = async (replyId: string): Promise<boolean> => {
+    try {
+      setLoading(true);
+      setError(null);
+      await forumService.deleteReply(postId, replyId);
+      return true;
+    } catch (err: unknown) {
+      setError(getApiErrorMessage(err, 'Erro ao deletar resposta'));
+      console.error('Erro ao deletar resposta:', err);
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return { deleteReply, loading, error };
 }

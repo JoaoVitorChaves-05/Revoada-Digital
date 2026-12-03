@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { canDeletePost } from './forumPermissions';
+import { canDeletePost, canDeleteReply } from './forumPermissions';
 import type { ProfileType } from '../types/forum.types';
 
 const PROFILE_TYPES: ProfileType[] = ['STUDENT', 'TEACHER', 'ADMIN'];
@@ -110,6 +110,19 @@ describe('canDeletePost — properties', () => {
         },
       ),
     );
+  });
+
+  describe('canDeleteReply', () => {
+    it('permite excluir resposta própria ou por moderador', () => {
+      expect(canDeleteReply({ authorId: 'user-1' }, 'user-1', 'STUDENT')).toBe(true);
+      expect(canDeleteReply({ authorId: 'user-1' }, 'admin-1', 'ADMIN')).toBe(true);
+      expect(canDeleteReply({ authorId: 'user-1' }, 'teacher-1', 'TEACHER')).toBe(true);
+    });
+
+    it('nega a exclusão por estudante que não é autor', () => {
+      expect(canDeleteReply({ authorId: 'author-1' }, 'student-1', 'STUDENT')).toBe(false);
+      expect(canDeleteReply({ authorId: 'author-1' }, undefined, undefined)).toBe(false);
+    });
   });
 
   // Property 3: Autor sempre pode — defined userId === post.authorId ⇒ always true.

@@ -28,6 +28,13 @@ const replyInclude = {
 };
 
 export class ForumRepository {
+	async findUserProfileType(userId: string) {
+		return prisma.user.findUnique({
+			where: { id: userId },
+			select: { profileType: true },
+		});
+	}
+
 	async findAllPosts(
 		skip: number,
 		take: number,

@@ -1,4 +1,15 @@
-import type { ForumPost, ProfileType } from '../types/forum.types';
+import type { ForumPost, ForumReply, ProfileType } from '../types/forum.types';
+
+function canDeleteForumContent(
+  authorId: string,
+  userId: string | undefined,
+  profileType: ProfileType | undefined,
+): boolean {
+  if (userId === undefined) return false;
+  if (authorId === userId) return true;
+  if (profileType === 'TEACHER' || profileType === 'ADMIN') return true;
+  return false;
+}
 
 /**
  * Decide se o usuário logado pode excluir um post do fórum.
@@ -14,9 +25,13 @@ export function canDeletePost(
   userId: string | undefined,
   profileType: ProfileType | undefined,
 ): boolean {
-  if (userId === undefined) return false;
-  if (post.authorId === userId) return true;
-  if (profileType === 'TEACHER') return true;
-  if (profileType === 'ADMIN') return true;
-  return false;
+  return canDeleteForumContent(post.authorId, userId, profileType);
+}
+
+export function canDeleteReply(
+  reply: Pick<ForumReply, 'authorId'>,
+  userId: string | undefined,
+  profileType: ProfileType | undefined,
+): boolean {
+  return canDeleteForumContent(reply.authorId, userId, profileType);
 }

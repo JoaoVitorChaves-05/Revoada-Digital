@@ -7,6 +7,13 @@ import {
 } from '../schemas/forum.schema';
 import { ForumRepository } from '../repositories/forum.repository';
 
+export class ForumAuthorizationError extends Error {
+	constructor() {
+		super('Você não tem permissão para excluir este conteúdo');
+		this.name = 'ForumAuthorizationError';
+	}
+}
+
 export class ForumService {
 	constructor(private readonly forumRepository = new ForumRepository()) {}
 
@@ -38,8 +45,18 @@ export class ForumService {
 		return this.forumRepository.updatePost(id, data);
 	}
 
-	async deletePost(id: string) {
-		await this.getPost(id);
+	private async ensureCanDelete(authorId: string, userId: string) {
+		if (authorId === userId) return;
+
+		const user = await this.forumRepository.findUserProfileType(userId);
+		if (user?.profileType === 'ADMIN' || user?.profileType === 'TEACHER') return;
+
+		throw new ForumAuthorizationError();
+	}
+
+	async deletePost(id: string, userId: string) {
+		const post = await this.getPost(id);
+		await this.ensureCanDelete(post.authorId, userId);
 		return this.forumRepository.deletePost(id);
 	}
 
@@ -65,8 +82,9 @@ export class ForumService {
 		return this.forumRepository.updateReply(replyId, data);
 	}
 
-	async deleteReply(postId: string, replyId: string) {
-		await this.getReply(postId, replyId);
+	async deleteReply(postId: string, replyId: string, userId: string) {
+		const reply = await this.getReply(postId, replyId);
+		await this.ensureCanDelete(reply.authorId, userId);
 		return this.forumRepository.deleteReply(replyId);
 	}
 }
