@@ -10,6 +10,7 @@ function createRepositoryMock() {
 	return {
 		findAllPosts: vi.fn(),
 		findPostById: vi.fn(),
+		findUserProfileType: vi.fn(),
 		createPost: vi.fn(),
 		updatePost: vi.fn(),
 		deletePost: vi.fn(),
@@ -120,7 +121,37 @@ describe('ForumService', () => {
 	it('impede remoção de postagem inexistente', async () => {
 		repository.findPostById.mockResolvedValue(null);
 
-		await expect(service.deletePost('missing-post')).rejects.toThrow('Postagem não encontrada');
+		await expect(service.deletePost('missing-post', 'user-1')).rejects.toThrow('Postagem não encontrada');
+		expect(repository.deletePost).not.toHaveBeenCalled();
+	});
+
+	it('permite que o autor exclua sua postagem', async () => {
+		const post = { id: 'post-1', authorId: 'author-1' };
+		repository.findPostById.mockResolvedValue(post);
+		repository.deletePost.mockResolvedValue(post);
+
+		await expect(service.deletePost('post-1', 'author-1')).resolves.toEqual(post);
+		expect(repository.findUserProfileType).not.toHaveBeenCalled();
+		expect(repository.deletePost).toHaveBeenCalledWith('post-1');
+	});
+
+	it('permite que ADMIN exclua postagem de outra pessoa', async () => {
+		const post = { id: 'post-1', authorId: 'author-1' };
+		repository.findPostById.mockResolvedValue(post);
+		repository.findUserProfileType.mockResolvedValue({ profileType: 'ADMIN' });
+		repository.deletePost.mockResolvedValue(post);
+
+		await expect(service.deletePost('post-1', 'admin-1')).resolves.toEqual(post);
+		expect(repository.deletePost).toHaveBeenCalledWith('post-1');
+	});
+
+	it('nega que STUDENT exclua postagem de outra pessoa', async () => {
+		repository.findPostById.mockResolvedValue({ id: 'post-1', authorId: 'author-1' });
+		repository.findUserProfileType.mockResolvedValue({ profileType: 'STUDENT' });
+
+		await expect(service.deletePost('post-1', 'student-1')).rejects.toThrow(
+			'Você não tem permissão para excluir este conteúdo',
+		);
 		expect(repository.deletePost).not.toHaveBeenCalled();
 	});
 
@@ -151,19 +182,41 @@ describe('ForumService', () => {
 		await expect(service.getReply('post-1', 'reply-1')).rejects.toThrow('Resposta não encontrada');
 	});
 
-	it('atualiza e remove resposta pertencente à postagem', async () => {
+	it('atualiza resposta pertencente à postagem', async () => {
 		const reply = { id: 'reply-1', forumId: 'post-1' };
 		repository.findPostById.mockResolvedValue({ id: 'post-1' });
 		repository.findReplyById.mockResolvedValue(reply);
 		repository.updateReply.mockResolvedValue({ ...reply, replyContent: 'Editada' });
-		repository.deleteReply.mockResolvedValue(reply);
 
 		await expect(
 			service.updateReply('post-1', 'reply-1', { replyContent: 'Editada' }),
 		).resolves.toMatchObject({ replyContent: 'Editada' });
 		expect(repository.updateReply).toHaveBeenCalledWith('reply-1', { replyContent: 'Editada' });
+	});
 
-		await expect(service.deleteReply('post-1', 'reply-1')).resolves.toEqual(reply);
+	it('permite que ADMIN exclua resposta de outra pessoa', async () => {
+		const reply = { id: 'reply-1', forumId: 'post-1', authorId: 'author-1' };
+		repository.findPostById.mockResolvedValue({ id: 'post-1' });
+		repository.findReplyById.mockResolvedValue(reply);
+		repository.findUserProfileType.mockResolvedValue({ profileType: 'ADMIN' });
+		repository.deleteReply.mockResolvedValue(reply);
+
+		await expect(service.deleteReply('post-1', 'reply-1', 'admin-1')).resolves.toEqual(reply);
 		expect(repository.deleteReply).toHaveBeenCalledWith('reply-1');
+	});
+
+	it('nega que STUDENT exclua resposta de outra pessoa', async () => {
+		repository.findPostById.mockResolvedValue({ id: 'post-1' });
+		repository.findReplyById.mockResolvedValue({
+			id: 'reply-1',
+			forumId: 'post-1',
+			authorId: 'author-1',
+		});
+		repository.findUserProfileType.mockResolvedValue({ profileType: 'STUDENT' });
+
+		await expect(service.deleteReply('post-1', 'reply-1', 'student-1')).rejects.toThrow(
+			'Você não tem permissão para excluir este conteúdo',
+		);
+		expect(repository.deleteReply).not.toHaveBeenCalled();
 	});
 });
